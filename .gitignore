@@ -1,0 +1,20 @@
+# Entornos virtuales de Python
+venv/
+.venv/
+
+# Archivos temporales y caché de Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Credenciales y configuración local
+.env
+.env.*
+!.env.example
+
+# Archivos generados y datos locales
+storage/
+*.log
