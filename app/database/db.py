@@ -35,15 +35,10 @@ def generar_nuevo_codigo():
 			WHERE code ~ '^TG-3743-[0-9]+$'
 			"""
 		).fetchone()[0]
-		ultimo_valor, fue_usada = connection.execute(
-			"SELECT last_value, is_called FROM document_code_seq"
-		).fetchone()
-		valor_reservado = max(maximo_existente, ultimo_valor if fue_usada else 0)
-		if valor_reservado:
-			connection.execute(
-				"SELECT setval('document_code_seq', %s, true)",
-				(valor_reservado,),
-			)
+		connection.execute(
+			"SELECT setval('document_code_seq', %s, %s)",
+			(maximo_existente if maximo_existente else 1, maximo_existente > 0),
+		)
 		consecutivo = connection.execute(
 			"SELECT nextval('document_code_seq')"
 		).fetchone()[0]
@@ -60,6 +55,15 @@ def documento_existe_por_hash(sha256):
 		return connection.execute(
 			"SELECT code FROM documents WHERE sha256 = %s",
 			(sha256,),
+		).fetchone()
+
+
+def obtener_pdf_documento(code):
+	"""Obtiene el nombre original y el PDF almacenado para reprocesarlo."""
+	with get_connection() as connection:
+		return connection.execute(
+			"SELECT original_filename, pdf_data FROM documents WHERE code = %s",
+			(code,),
 		).fetchone()
 
 

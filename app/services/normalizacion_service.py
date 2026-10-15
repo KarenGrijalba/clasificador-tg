@@ -9,11 +9,18 @@ def corregir_acentos_latex(texto: str) -> str:
         Tulu´a -> Tulúa
         ni˜nos -> niños
     """
+    texto = re.sub(
+        r"(?<=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\s+˜\s*([Nn])",
+        lambda coincidencia: "Ñ" if coincidencia.group(1).isupper() else "ñ",
+        texto,
+    )
+
     # Convertir letras con marca de acento a Unicode con tilde real.
     patrones = [
         ("´", {"a": "á", "A": "Á", "e": "é", "E": "É", "i": "í", "I": "Í", "ı": "í", "o": "ó", "O": "Ó", "u": "ú", "U": "Ú"}),
         ("`", {"a": "à", "A": "À", "e": "è", "E": "È", "i": "ì", "I": "Ì", "o": "ò", "O": "Ò", "u": "ù", "U": "Ù"}),
         ("~", {"n": "ñ", "N": "Ñ"}),
+        ("˜", {"n": "ñ", "N": "Ñ"}),
         ("'", {"a": "á", "A": "Á", "e": "é", "E": "É", "i": "í", "I": "Í", "o": "ó", "O": "Ó", "u": "ú", "U": "Ú", "n": "ñ", "N": "Ñ"}),
     ]
 

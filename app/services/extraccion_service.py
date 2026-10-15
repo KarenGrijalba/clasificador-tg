@@ -11,7 +11,9 @@ def extraer_texto_pdf(contenido_pdf: bytes) -> dict:
     """Extrae el texto completo y los metadatos del PDF recibido en memoria."""
     try:
         with fitz.open(stream=contenido_pdf, filetype="pdf") as documento:
-            texto_crudo = "".join(pagina.get_text() for pagina in documento)
+            texto_crudo = "".join(
+                pagina.get_text() for pagina in documento
+            ).replace("\x00", "")
             if not texto_crudo or len(texto_crudo.strip()) < 20:
                 return {
                     "exito": False,
@@ -107,48 +109,207 @@ def limpiar_texto(texto: str) -> str:
     return texto.replace("\x00", "").strip()
 
 
+_PARTICULAS_NOMBRE = {
+    "a", "al", "con", "de", "del", "en", "la", "las", "los",
+    "para", "por", "y",
+}
+_PALABRAS_INSTITUCIONALES = {
+    "computacion", "escuela", "facultad", "ingenieria", "programa",
+    "sede", "sistemas", "universidad",
+}
+_MARCADOR_AUTORES = re.compile(
+    r"^\s*(?:estudiantes?|autores?|autor(?:es)?\s+del\s+trabajo)\s*:?\s*$",
+    re.IGNORECASE,
+)
+_FIN_BLOQUE_AUTORES = re.compile(
+    r"^\s*(?:director(?:a)?|asesor(?:a)?|tutor(?:a)?|universidad|facultad|"
+    r"escuela|programa|sede)\b",
+    re.IGNORECASE,
+)
+_INSTITUCION = re.compile(
+    r"^\s*(?:universidad|facultad|escuela|programa|sede|departamento)\b",
+    re.IGNORECASE,
+)
+_ANCLA_INSTITUCIONAL_AUTORES = re.compile(
+    r"^\s*(?:universidad|facultad|escuela|programa|departamento)\b",
+    re.IGNORECASE,
+)
+_DECLARACION_TITULACION = re.compile(
+    r"^\s*(?:tesis\s+para\s+optar|trabajo\s+de\s+grado|"
+    r"documento\s+presentado|como\s+requisito|presentado\s+como)\b",
+    re.IGNORECASE,
+)
+_DIRECTOR = re.compile(r"^\s*(?:director(?:a)?|asesor(?:a)?|tutor(?:a)?)\b", re.IGNORECASE)
+_CORREO = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
+_CODIGO = re.compile(r"^\s*(?:c[oó]digo\s*[:#-]?\s*)?[\d][\d.\-/ ]{4,}\s*$", re.IGNORECASE)
+
+
+def _es_palabra_de_nombre(palabra: str) -> bool:
+    if palabra.lower() in _PARTICULAS_NOMBRE:
+        return True
+    return bool(re.fullmatch(r"[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ'-]*", palabra))
+
+
 def es_posible_autor(linea: str) -> bool:
-    """Indica si una línea parece contener el nombre completo de un autor."""
+    """Reconoce nombres en mayúsculas o formato habitual y descarta instituciones."""
+    linea = corregir_acentos_latex(linea)
     palabras = linea.split()
-    if not 3 <= len(palabras) <= 6:
+    if not 2 <= len(palabras) <= 7:
         return False
 
-    return all(
-        re.fullmatch(r"[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+", palabra)
-        for palabra in palabras
+    palabras_clave = {palabra.strip(".,:;()[]").lower() for palabra in palabras}
+    if palabras_clave & _PALABRAS_INSTITUCIONALES:
+        return False
+
+    palabras_relevantes = [
+        palabra for palabra in palabras
+        if palabra.lower() not in _PARTICULAS_NOMBRE
+    ]
+    return (
+        len(palabras_relevantes) >= 2
+        and all(_es_palabra_de_nombre(palabra) for palabra in palabras)
     )
 
 
-def extraer_metadatos(texto_portada: str) -> dict:
-    """Extrae título, autores y año a partir del texto de la portada."""
-    lineas = [linea.strip() for linea in texto_portada.splitlines() if linea.strip()]
-    titulo = None
-    autores = []
-    anio = None
+def _limpiar_lineas(texto: str) -> list[str]:
+    return [
+        corregir_acentos_latex(linea.strip())
+        for linea in texto.splitlines()
+        if linea.strip()
+    ]
 
-    indice_universidad = next(
+
+def _extraer_autores_explicitos(lineas: list[str], indice_marcador: int) -> list[tuple[int, str]]:
+    autores = []
+    for indice in range(indice_marcador + 1, len(lineas)):
+        linea = lineas[indice]
+        if _FIN_BLOQUE_AUTORES.match(linea):
+            break
+        if es_posible_autor(linea):
+            autores.append((indice, corregir_acentos_latex(linea)))
+    return autores
+
+
+def _extraer_autores_declaracion(lineas: list[str]) -> list[tuple[int, str]]:
+    """Busca autores después de una frase que describe el requisito de titulación."""
+    indice_declaracion = next(
         (
             indice
             for indice, linea in enumerate(lineas)
-            if "universidad del valle" in linea.lower()
+            if _DECLARACION_TITULACION.match(linea)
         ),
         None,
     )
+    if indice_declaracion is None:
+        return []
 
-    if indice_universidad is not None:
-        indice = indice_universidad - 1
-        while indice >= 0 and es_posible_autor(lineas[indice]):
-            autores.insert(0, corregir_acentos_latex(lineas[indice]))
-            indice -= 1
-        titulo = " ".join(lineas[:indice + 1]).strip()
-    elif lineas:
-        titulo = lineas[0]
+    autores = []
+    for indice in range(indice_declaracion + 1, len(lineas)):
+        linea = lineas[indice]
+        if _DIRECTOR.match(linea) or _INSTITUCION.match(linea):
+            break
+        if es_posible_autor(linea):
+            autores.append((indice, corregir_acentos_latex(linea)))
+    return autores
 
-    if titulo:
-        titulo = corregir_acentos_latex(titulo)
+
+def _tiene_identificador_cercano(lineas: list[str], indice: int) -> bool:
+    inicio = max(0, indice - 1)
+    fin = min(len(lineas), indice + 2)
+    return any(
+        _CORREO.search(linea) or _CODIGO.fullmatch(linea)
+        for linea in lineas[inicio:fin]
+    )
+
+
+def _extraer_autores_sin_marcador(lineas: list[str]) -> list[tuple[int, str]]:
+    autores_declaracion = _extraer_autores_declaracion(lineas)
+    if autores_declaracion:
+        return autores_declaracion
+
+    indice_director = next(
+        (indice for indice, linea in enumerate(lineas) if _DIRECTOR.match(linea)),
+        len(lineas),
+    )
+    candidatos = []
+    for indice, linea in enumerate(lineas[:indice_director]):
+        if es_posible_autor(linea):
+            candidatos.append((indice, corregir_acentos_latex(linea)))
+
+    autores_con_identificador = [
+        autor for autor in candidatos
+        if _tiene_identificador_cercano(lineas, autor[0])
+    ]
+    if autores_con_identificador:
+        return autores_con_identificador
+
+    indice_institucion = next(
+        (
+            indice for indice, linea in enumerate(lineas)
+            if _ANCLA_INSTITUCIONAL_AUTORES.match(linea)
+        ),
+        len(lineas),
+    )
+    return [
+        autor for autor in candidatos
+        if abs(indice_institucion - autor[0]) <= 3
+    ]
+
+
+def _limpiar_titulo(lineas: list[str]) -> str | None:
+    lineas_titulo = [
+        linea.strip(" .\t")
+        for linea in lineas
+        if not _DECLARACION_TITULACION.match(linea)
+        and not _CORREO.search(linea)
+        and not _CODIGO.fullmatch(linea)
+        and re.search(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]", linea)
+    ]
+
+    inicio_bloque_institucional = 0
+    while (
+        inicio_bloque_institucional < len(lineas_titulo)
+        and _INSTITUCION.match(lineas_titulo[inicio_bloque_institucional])
+    ):
+        inicio_bloque_institucional += 1
+    if inicio_bloque_institucional >= 2:
+        lineas_titulo = lineas_titulo[inicio_bloque_institucional:]
+
+    titulo = " ".join(lineas_titulo).strip()
+    return corregir_acentos_latex(titulo) if titulo else None
+
+
+def extraer_metadatos(texto_portada: str) -> dict:
+    """Extrae título, autores y año usando marcadores y señales de portada."""
+    lineas = _limpiar_lineas(texto_portada)
+    titulo = None
+    autores = []
+
+    indice_marcador = next(
+        (indice for indice, linea in enumerate(lineas) if _MARCADOR_AUTORES.fullmatch(linea)),
+        None,
+    )
+    if indice_marcador is not None:
+        autores_detectados = _extraer_autores_explicitos(lineas, indice_marcador)
+        if autores_detectados:
+            titulo = _limpiar_titulo(lineas[:indice_marcador])
+            autores = [nombre for _, nombre in autores_detectados]
+
+    if not autores:
+        autores_detectados = _extraer_autores_sin_marcador(lineas)
+        if autores_detectados:
+            primer_autor = min(indice for indice, _ in autores_detectados)
+            titulo = _limpiar_titulo(lineas[:primer_autor])
+            autores = [nombre for _, nombre in autores_detectados]
+
+    if titulo is None:
+        autores_declaracion = _extraer_autores_declaracion(lineas)
+        if autores_declaracion:
+            titulo = _limpiar_titulo(lineas[:min(indice for indice, _ in autores_declaracion)])
+            autores = [nombre for _, nombre in autores_declaracion]
+        else:
+            titulo = _limpiar_titulo(lineas)
 
     coincidencia = re.search(r"\b(19|20)\d{2}\b", texto_portada)
-    if coincidencia:
-        anio = int(coincidencia.group())
-
+    anio = int(coincidencia.group()) if coincidencia else None
     return {"titulo_tg": titulo, "autores": autores, "anio": anio}
