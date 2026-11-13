@@ -1,0 +1,23 @@
+categoria_tematica,subcategoria_principal_real,cantidad,porcentaje_dentro_categoria
+Computación aplicada,Informática aplicada a la agricultura,5,13.513513513513514
+Computación aplicada,Informática aplicada a la industria y otros sectores,6,16.216216216216218
+Computación aplicada,Informática en salud,4,10.81081081081081
+Computación aplicada,Tecnologías educativas,22,59.45945945945946
+Computación teórica y algoritmos,Diseño y análisis de algoritmos,2,40.0
+Computación teórica y algoritmos,Optimización,3,60.0
+Datos y bases de datos,Bases de datos y analítica,1,25.0
+Datos y bases de datos,Ciencia de datos,1,25.0
+Datos y bases de datos,Minería de datos,2,50.0
+Hardware e Internet de las cosas (IoT),Internet de las cosas (IoT),1,50.0
+Hardware e Internet de las cosas (IoT),Sensores y adquisición de datos,1,50.0
+Inteligencia artificial,Aprendizaje automático (Machine Learning),15,41.66666666666667
+Inteligencia artificial,Aprendizaje profundo (Deep Learning),5,13.88888888888889
+Inteligencia artificial,Procesamiento de lenguaje natural,16,44.44444444444444
+Interacción humano-computador (HCI),Accesibilidad digital,1,25.0
+Interacción humano-computador (HCI),Experiencia de usuario (UX),3,75.0
+Seguridad y privacidad,Ciberseguridad,4,80.0
+Seguridad y privacidad,Protección de datos,1,20.0
+Sistemas y redes,Computación en la nube,2,100.0
+Software e ingeniería de software,Arquitectura de software,9,14.285714285714285
+Software e ingeniería de software,Desarrollo de aplicaciones,49,77.77777777777779
+Software e ingeniería de software,Pruebas y calidad de software,5,7.936507936507936

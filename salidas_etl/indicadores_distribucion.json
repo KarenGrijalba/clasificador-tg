@@ -1,0 +1,11 @@
+{
+  "total_documentos": 158,
+  "categorias_con_registros": 9,
+  "subcategorias_activas": 22,
+  "subcategoria_mas_frecuente": "Desarrollo de aplicaciones",
+  "categoria_mas_frecuente": "Software e ingeniería de software",
+  "promedio_documentos_por_subcategoria": 7.181818181818182,
+  "mediana_documentos_por_subcategoria": 3.5,
+  "concentracion_top_3_porcentaje": 55.06329113924051,
+  "subcategorias_baja_representacion": 9
+}
