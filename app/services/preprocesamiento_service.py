@@ -5,7 +5,7 @@ from app.services.normalizacion_service import normalizar_texto_latex
 import re
 import spacy
 from nltk.stem import SnowballStemmer
-from app.database.db import guardar_tokens_documento
+from app.database.repositories.texto_repository import guardar_tokens_documento
 
 # Modelo en español para tokenizar el texto.
 nlp = spacy.load("es_core_news_sm")

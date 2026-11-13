@@ -1,7 +1,10 @@
 # Servicio para generar representaciones textuales y guardarlas en PostgreSQL.
 
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
-from app.database.db import obtener_documentos_pln, guardar_representaciones
+from app.database.repositories.representacion_repository import (
+    guardar_representaciones,
+)
+from app.database.repositories.texto_repository import obtener_documentos_pln
 
 def construir_corpus(datos_pln):
 

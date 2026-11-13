@@ -1,6 +1,6 @@
 # Servicio para guardar el resultado de extracción en PostgreSQL.
 
-from app.database.db import guardar_texto_documento
+from app.database.repositories.texto_repository import guardar_texto_documento
 from app.services.carga_service import actualizar_metadata_documento
 
 

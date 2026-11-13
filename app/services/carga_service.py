@@ -4,7 +4,7 @@ import hashlib
 import fitz
 
 from datetime import datetime
-from app.database.db import (
+from app.database.repositories.documento_repository import (
     actualizar_estado_documento_db,
     actualizar_metadatos_documento,
     documento_existe_por_hash,
