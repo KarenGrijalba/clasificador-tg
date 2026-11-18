@@ -29,7 +29,7 @@ def generar_nuevo_codigo():
 def documento_existe_por_hash(sha256):
 	with get_connection() as connection:
 		return connection.execute(
-			"SELECT code FROM documents WHERE sha256 = %s",
+			"SELECT code, is_active FROM documents WHERE sha256 = %s",
 			(sha256,),
 		).fetchone()
 
@@ -37,9 +37,253 @@ def obtener_pdf_documento(code):
 	"""Obtiene el nombre original y el PDF almacenado para reprocesarlo."""
 	with get_connection() as connection:
 		return connection.execute(
-			"SELECT original_filename, pdf_data FROM documents WHERE code = %s",
+			"SELECT original_filename, pdf_data, is_active FROM documents WHERE code = %s",
 			(code,),
 		).fetchone()
+
+def _mapear_documento(row):
+	(
+		code,
+		original_filename,
+		title,
+		authors,
+		publication_year,
+		keywords,
+		page_count,
+		status,
+		processing_stage,
+		processing_error,
+		uploaded_at,
+		updated_at,
+		is_active,
+		category_id,
+		category_name,
+	) = row
+	return {
+		"codigo": code,
+		"nombre_original": original_filename,
+		"titulo": title,
+		"autores": authors or [],
+		"anio_publicacion": publication_year,
+		"palabras_clave": keywords or [],
+		"cantidad_paginas": page_count,
+		"estado": status,
+		"etapa_procesamiento": processing_stage,
+		"error_procesamiento": processing_error,
+		"fecha_carga": uploaded_at,
+		"fecha_actualizacion": updated_at,
+		"activo": is_active,
+		"categoria_id": category_id,
+		"categoria_nombre": category_name,
+	}
+
+
+_CONSULTA_DOCUMENTO = """
+	SELECT d.code, d.original_filename, d.title,
+	       COALESCE(author_data.names, ARRAY[]::TEXT[]),
+	       d.publication_year, d.keywords, d.page_count, d.status,
+	       d.processing_stage, d.processing_error, d.uploaded_at, d.updated_at,
+	       d.is_active, d.category_id, c.name
+	FROM documents AS d
+	LEFT JOIN public.categories AS c ON c.id = d.category_id
+	LEFT JOIN LATERAL (
+		SELECT array_agg(a.name ORDER BY da.position) AS names
+		FROM document_authors AS da
+		JOIN authors AS a ON a.id = da.author_id
+		WHERE da.document_id = d.id
+	) AS author_data ON TRUE
+	"""
+
+
+def obtener_documento_activo(code):
+	with get_connection() as connection:
+		row = connection.execute(
+			_CONSULTA_DOCUMENTO + " WHERE d.code = %s AND d.is_active",
+			(code,),
+		).fetchone()
+	return _mapear_documento(row) if row else None
+
+
+def asignar_categoria_documento(code, category_id):
+	with get_connection() as connection:
+		documento = connection.execute(
+			"SELECT id, is_active FROM documents WHERE code = %s FOR UPDATE",
+			(code,),
+		).fetchone()
+		if documento is None:
+			return "documento_no_encontrado", None
+		if not documento[1]:
+			return "documento_inactivo", None
+
+		if category_id is not None:
+			categoria = connection.execute(
+				"""
+				SELECT is_active
+				FROM public.categories
+				WHERE id = %s
+				FOR SHARE
+				""",
+				(category_id,),
+			).fetchone()
+			if categoria is None:
+				return "categoria_no_encontrada", None
+			if not categoria[0]:
+				return "categoria_inactiva", None
+
+		connection.execute(
+			"""
+			UPDATE documents
+			SET category_id = %s, updated_at = now()
+			WHERE code = %s
+			""",
+			(category_id, code),
+		)
+		row = connection.execute(
+			_CONSULTA_DOCUMENTO + " WHERE d.code = %s",
+			(code,),
+		).fetchone()
+	return "ok", _mapear_documento(row)
+
+
+def _buscar_documentos(
+	query,
+	limit,
+	offset,
+	incluir_inactivos,
+	category_id=None,
+):
+	pattern = f"%{query.strip()}%" if query and query.strip() else None
+	search_cte = "WITH filtro AS (SELECT %s::text AS pattern) "
+	search_clause = """
+		(
+			filtro.pattern IS NULL
+			OR d.code ILIKE filtro.pattern
+			OR d.original_filename ILIKE filtro.pattern
+			OR COALESCE(d.title, '') ILIKE filtro.pattern
+			OR COALESCE(d.publication_year::text, '') ILIKE filtro.pattern
+			OR array_to_string(d.keywords, ' ') ILIKE filtro.pattern
+			OR EXISTS (
+				SELECT 1
+				FROM document_authors AS da
+				JOIN authors AS a ON a.id = da.author_id
+				WHERE da.document_id = d.id
+				  AND a.name ILIKE filtro.pattern
+			)
+		)
+		"""
+	with get_connection() as connection:
+		total = connection.execute(
+			search_cte
+			+ "SELECT COUNT(*) FROM documents AS d CROSS JOIN filtro "
+			+ "WHERE (%s OR d.is_active) "
+			+ "AND (%s::bigint IS NULL OR d.category_id = %s) AND "
+			+ search_clause,
+			(pattern, incluir_inactivos, category_id, category_id),
+		).fetchone()[0]
+		rows = connection.execute(
+			search_cte
+			+ _CONSULTA_DOCUMENTO
+			+ " CROSS JOIN filtro WHERE (%s OR d.is_active) "
+			+ "AND (%s::bigint IS NULL OR d.category_id = %s) AND "
+			+ search_clause
+			+ " ORDER BY d.code ASC, d.id ASC LIMIT %s OFFSET %s",
+			(
+				pattern,
+				incluir_inactivos,
+				category_id,
+				category_id,
+				limit,
+				offset,
+			),
+		).fetchall()
+	return total, [_mapear_documento(row) for row in rows]
+
+
+def buscar_documentos_activos(query, limit, offset, category_id=None):
+	return _buscar_documentos(query, limit, offset, False, category_id)
+
+
+def listar_documentos_admin(limit, offset, category_id=None):
+	return _buscar_documentos(None, limit, offset, True, category_id)
+
+
+def buscar_documentos_admin(query, limit, offset, category_id=None):
+	return _buscar_documentos(query, limit, offset, True, category_id)
+
+
+def cambiar_estado_activo(code, is_active):
+	with get_connection() as connection:
+		row = connection.execute(
+			"SELECT id, is_active FROM documents WHERE code = %s FOR UPDATE",
+			(code,),
+		).fetchone()
+		if row is None:
+			return None
+		document_id, current_state = row
+		if current_state != is_active:
+			connection.execute(
+				"""
+				UPDATE documents
+				SET is_active = %s, updated_at = NOW()
+				WHERE id = %s
+				""",
+				(is_active, document_id),
+			)
+	return {
+		"codigo": code,
+		"activo": is_active,
+		"cambio": current_state != is_active,
+	}
+
+
+def eliminar_documento(code):
+	with get_connection() as connection:
+		document = connection.execute(
+			"SELECT id FROM documents WHERE code = %s FOR UPDATE",
+			(code,),
+		).fetchone()
+		if document is None:
+			return False
+		document_id = document[0]
+		author_ids = [
+			row[0]
+			for row in connection.execute(
+				"SELECT author_id FROM document_authors WHERE document_id = %s",
+				(document_id,),
+			).fetchall()
+		]
+
+		connection.execute(
+			"DELETE FROM representation_documents WHERE document_id = %s",
+			(document_id,),
+		)
+		connection.execute(
+			"DELETE FROM document_authors WHERE document_id = %s",
+			(document_id,),
+		)
+		connection.execute(
+			"DELETE FROM document_tokens WHERE document_id = %s",
+			(document_id,),
+		)
+		connection.execute(
+			"DELETE FROM document_texts WHERE document_id = %s",
+			(document_id,),
+		)
+		connection.execute("DELETE FROM documents WHERE id = %s", (document_id,))
+		if author_ids:
+			connection.execute(
+				"""
+				DELETE FROM authors AS a
+				WHERE a.id = ANY(%s)
+				  AND NOT EXISTS (
+					SELECT 1 FROM document_authors AS da
+					WHERE da.author_id = a.id
+				  )
+				""",
+				(author_ids,),
+			)
+	return True
+
 
 def guardar_documento(documento, pdf_data):
 	"""Guarda el PDF y sus metadatos iniciales en una transacción."""
@@ -73,13 +317,15 @@ def actualizar_metadatos_documento(code, title, authors, year, keywords, updated
 			"""
 			UPDATE documents
 			SET title = %s, publication_year = %s, keywords = %s, updated_at = %s
-			WHERE code = %s
+			WHERE code = %s AND is_active
 			RETURNING id
 			""",
 			(title, year, keywords, updated_at, code),
 		).fetchone()
 		if document is None:
-			raise ValueError(f"Documento {code} no existe en PostgreSQL")
+			raise ValueError(
+				f"Documento {code} no existe o está inactivo en PostgreSQL"
+			)
 
 		document_id = document[0]
 		connection.execute(
@@ -122,7 +368,7 @@ def actualizar_estado_documento_db(code, status, stage, error, updated_at):
 			UPDATE documents
 			SET status = %s, processing_stage = %s,
 				processing_error = %s, updated_at = %s
-			WHERE code = %s
+			WHERE code = %s AND is_active
 			""",
 			(database_status, stage, error, updated_at, code),
 		)

@@ -1,8 +1,9 @@
 """Contratos de la API relacionados con documentos."""
 
+from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class InicioResponse(BaseModel):
@@ -17,6 +18,9 @@ class DocumentoCargaResultado(BaseModel):
     error: str | None = None
     etapa_fallida: str | None = None
     datos_parciales_guardados: bool | None = None
+    id_documento_existente: str | None = None
+    documento_inactivo: bool | None = None
+    acciones_disponibles: list[str] | None = None
 
 
 class CargaDocumentosResponse(BaseModel):
@@ -38,3 +42,57 @@ class ReprocesamientoResponse(BaseModel):
     etapa_fallida: str | None = None
     datos_parciales_guardados: bool | None = None
     error: str | None = None
+
+
+class DocumentoResponse(BaseModel):
+    codigo: str
+    nombre_original: str
+    titulo: str | None
+    autores: list[str]
+    anio_publicacion: int | None
+    palabras_clave: list[str]
+    cantidad_paginas: int | None
+    estado: str
+    etapa_procesamiento: str | None
+    error_procesamiento: str | None
+    fecha_carga: datetime
+    fecha_actualizacion: datetime
+    activo: bool
+    pdf_url: str | None
+    categoria_id: int | None = None
+    categoria_nombre: str | None = None
+
+
+class AsignarCategoriaDocumentoRequest(BaseModel):
+    categoria_id: int | None = Field(default=None, ge=1)
+
+
+class BuscarDocumentosResponse(BaseModel):
+    total: int
+    pagina: int
+    por_pagina: int
+    documentos: list[DocumentoResponse]
+
+
+class ActualizarDocumentoRequest(BaseModel):
+    titulo: str | None = None
+    autores: list[str] | None = None
+    anio_publicacion: int | None = Field(default=None, ge=0, le=32767)
+    palabras_clave: list[str] | None = None
+
+
+class DocumentoEstadoResponse(BaseModel):
+    codigo: str
+    activo: bool
+    cambio: bool
+    mensaje: str
+    representacion_actualizada: bool | None = None
+    advertencia: str | None = None
+    reprocesamiento: dict[str, Any] | None = None
+
+
+class EliminarDocumentoResponse(BaseModel):
+    codigo: str
+    mensaje: str
+    representacion_actualizada: bool
+    advertencia: str | None = None

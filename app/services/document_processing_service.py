@@ -10,15 +10,16 @@ from app.services.carga_service import (
     actualizar_estado_documento,
     guardar_pdf,
 )
+from app.services.errores_documento import (
+    DocumentoDuplicadoError,
+    DocumentoInactivoError,
+    DocumentoNoEncontradoError,
+)
 from app.services.extraccion_service import extraer_texto_pdf
 from app.services.preprocesamiento_service import procesar_texto, guardar_pln
 from app.services.representacion_service import actualizar_representacion
 from app.services.texto_service import guardar_resultado_extraccion
 from app.services.validacion_service import validar_integridad_pdf
-
-
-class DocumentoNoEncontradoError(Exception):
-    """Señala que el documento solicitado no existe en el repositorio."""
 
 
 def procesar_etapas_documento(id_documento, contenido_pdf):
@@ -118,6 +119,20 @@ async def procesar_lote_documentos(
         try:
             guardar_pdf(id_doc, nombre, contenido)
             registrado = True
+        except DocumentoDuplicadoError as error:
+            resultado.pop("id_documento", None)
+            resultado.update({
+                "error": str(error),
+                "etapa_fallida": "guardado",
+                "id_documento_existente": error.codigo,
+                "documento_inactivo": not error.activo,
+                "acciones_disponibles": (
+                    ["consultar", "reprocesar"]
+                    if error.activo
+                    else ["reactivar", "reactivar_y_reprocesar"]
+                ),
+            })
+            continue
         except Exception as error:
             resultado["error"] = str(error)
             resultado["etapa_fallida"] = "guardado"
@@ -167,7 +182,9 @@ def reprocesar_documento_service(codigo):
     if documento is None:
         raise DocumentoNoEncontradoError(codigo)
 
-    nombre_original, contenido_pdf = documento
+    nombre_original, contenido_pdf, activo = documento
+    if not activo:
+        raise DocumentoInactivoError(codigo)
     resultado = procesar_etapas_documento(codigo, contenido_pdf)
     if not resultado["exito"]:
         return {

@@ -2,6 +2,7 @@
 
 import hashlib
 import fitz
+import psycopg
 
 from datetime import datetime
 from app.database.repositories.documento_repository import (
@@ -10,6 +11,7 @@ from app.database.repositories.documento_repository import (
     documento_existe_por_hash,
     guardar_documento,
 )
+from app.services.errores_documento import DocumentoDuplicadoError
 
 
 def guardar_pdf(doc_id, nombre_original, contenido):
@@ -19,8 +21,9 @@ def guardar_pdf(doc_id, nombre_original, contenido):
     hash_archivo = calcular_hash_bytes(contenido)
     duplicado = buscar_documento_por_hash(hash_archivo)
     if duplicado:
-        raise ValueError(
-            f"Documento duplicado. Ya existe con ID: {duplicado['id_documento']}"
+        raise DocumentoDuplicadoError(
+            duplicado["id_documento"],
+            duplicado["activo"],
         )
 
     paginas = obtener_paginas(contenido)
@@ -33,7 +36,16 @@ def guardar_pdf(doc_id, nombre_original, contenido):
         "fecha_carga": fecha,
         "fecha_actualizacion": fecha,
     }
-    guardar_documento(documento, contenido)
+    try:
+        guardar_documento(documento, contenido)
+    except psycopg.errors.UniqueViolation:
+        duplicado = buscar_documento_por_hash(hash_archivo)
+        if duplicado:
+            raise DocumentoDuplicadoError(
+                duplicado["id_documento"],
+                duplicado["activo"],
+            ) from None
+        raise
     return doc_id
 
 
@@ -44,7 +56,10 @@ def calcular_hash_bytes(contenido: bytes):
 def buscar_documento_por_hash(hash_archivo):
     documento_db = documento_existe_por_hash(hash_archivo)
     if documento_db:
-        return {"id_documento": documento_db[0]}
+        return {
+            "id_documento": documento_db[0],
+            "activo": documento_db[1],
+        }
     return None
 
 

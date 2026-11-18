@@ -11,7 +11,7 @@ def guardar_representaciones(representaciones, document_codes):
 	"""Guarda matrices dispersas y vocabularios en una transacción."""
 	with get_connection() as connection:
 		document_rows = connection.execute(
-			"SELECT id, code FROM documents WHERE code = ANY(%s)",
+			"SELECT id, code FROM documents WHERE code = ANY(%s) AND is_active",
 			(document_codes,),
 		).fetchall()
 		ids_by_code = {code: document_id for document_id, code in document_rows}
@@ -128,11 +128,15 @@ def obtener_representacion_activa(technique):
 			SELECT rd.row_index, d.code
 			FROM representation_documents AS rd
 			JOIN documents AS d ON d.id = rd.document_id
-			WHERE rd.run_id = %s
+			WHERE rd.run_id = %s AND d.is_active
 			ORDER BY rd.row_index
 			""",
 			(run_id,),
 		).fetchall()
+		row_indices = {
+			original_index: active_index
+			for active_index, (original_index, _) in enumerate(document_rows)
+		}
 		vocabulary_size = connection.execute(
 			"""
 			SELECT COUNT(*)
@@ -147,7 +151,8 @@ def obtener_representacion_activa(technique):
 			FROM document_term_weights AS dtw
 			JOIN representation_documents AS rd
 			  ON rd.run_id = dtw.run_id AND rd.document_id = dtw.document_id
-			WHERE dtw.run_id = %s
+			JOIN documents AS d ON d.id = rd.document_id
+			WHERE dtw.run_id = %s AND d.is_active
 			""",
 			(run_id,),
 		).fetchall()
@@ -156,7 +161,7 @@ def obtener_representacion_activa(technique):
 		(
 			[value for _, _, value in weights],
 			(
-				[row_index for row_index, _, _ in weights],
+				[row_indices[row_index] for row_index, _, _ in weights],
 				[column_index for _, column_index, _ in weights],
 			),
 		),

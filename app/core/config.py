@@ -20,3 +20,8 @@ def cargar_variables_entorno():
 					valor = valor.strip()
 					os.environ.setdefault(clave, valor)
 
+
+def es_entorno_desarrollo():
+	cargar_variables_entorno()
+	return os.getenv("APP_ENV", "production").strip().lower() == "development"
+

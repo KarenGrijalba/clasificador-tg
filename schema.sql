@@ -106,6 +106,36 @@ CREATE TABLE public.document_tokens (
 
 
 --
+-- Name: categories; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.categories (
+    id bigint NOT NULL,
+    name character varying(150) NOT NULL,
+    description text NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT categories_name_not_empty CHECK ((btrim(name) <> ''::text)),
+    CONSTRAINT categories_description_not_empty CHECK ((btrim(description) <> ''::text))
+);
+
+ALTER TABLE public.categories ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.categories_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+ALTER TABLE ONLY public.categories
+    ADD CONSTRAINT categories_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX idx_categories_normalized_name
+ON public.categories (lower(btrim(name)));
+
+--
 -- Name: documents; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -118,12 +148,15 @@ CREATE TABLE public.documents (
     page_count integer,
     title text,
     publication_year smallint,
+    category_id bigint,
     status text DEFAULT 'uploaded'::text NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
     processing_stage text,
     processing_error text,
     uploaded_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     keywords text[] DEFAULT ARRAY[]::text[] NOT NULL,
+    CONSTRAINT documents_category_id_fkey FOREIGN KEY (category_id) REFERENCES public.categories(id) ON DELETE RESTRICT,
     CONSTRAINT documents_page_count_check CHECK ((page_count > 0)),
     CONSTRAINT documents_status_check CHECK ((status = ANY (ARRAY['uploaded'::text, 'processing'::text, 'processed'::text, 'error'::text])))
 );
@@ -141,6 +174,9 @@ ALTER TABLE public.documents ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     NO MAXVALUE
     CACHE 1
 );
+
+CREATE INDEX idx_documents_category_id
+ON public.documents (category_id);
 
 
 --
@@ -320,6 +356,11 @@ ALTER TABLE ONLY public.representation_vocabulary
 
 CREATE INDEX idx_documents_keywords ON public.documents USING gin (keywords);
 
+--
+-- Name: idx_documents_is_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_documents_is_active ON public.documents USING btree (is_active);
 
 --
 -- Name: one_active_run_per_technique; Type: INDEX; Schema: public; Owner: -
@@ -398,6 +439,56 @@ ALTER TABLE ONLY public.representation_documents
 
 ALTER TABLE ONLY public.representation_vocabulary
     ADD CONSTRAINT representation_vocabulary_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.representation_runs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: users; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.users (
+    id bigint NOT NULL,
+    name character varying(120) NOT NULL CHECK (btrim(name) <> ''),
+    email text NOT NULL,
+    password_hash text NOT NULL,
+    role text NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT users_email_domain_check CHECK (
+        email = lower(email)
+        AND email ~ '^[^@[:space:]]+@correounivalle[.]edu[.]co$'
+    ),
+    CONSTRAINT users_role_check CHECK (
+        role = ANY (ARRAY['consultor'::text, 'administrador'::text])
+    )
+);
+
+ALTER TABLE public.users ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.users_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_email_key UNIQUE (email);
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+CREATE INDEX idx_users_is_active ON public.users (is_active);
+
+CREATE TABLE public.revoked_access_tokens (
+    token_id text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT revoked_access_tokens_pkey PRIMARY KEY (token_id)
+);
+
+CREATE INDEX idx_revoked_access_tokens_expires_at
+ON public.revoked_access_tokens (expires_at);
 
 
 --

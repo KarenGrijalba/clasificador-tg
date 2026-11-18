@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.deps import administrador_requerido
 from app.models.experimentos import (
     ExperimentHistory,
     ExperimentPlanResponse,
@@ -41,7 +42,7 @@ from app.services.model_experimentation_service import (
     ejecutar_experimentacion_modelos_optuna,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(administrador_requerido)])
 
 
 @router.post(

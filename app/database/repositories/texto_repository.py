@@ -7,7 +7,7 @@ from app.database.repositories.helpers import execute_many
 def guardar_texto_documento(code, extracted_text, cleaned_text):
 	with get_connection() as connection:
 		document_id = connection.execute(
-			"SELECT id FROM documents WHERE code = %s",
+			"SELECT id FROM documents WHERE code = %s AND is_active",
 			(code,),
 		).fetchone()
 		if document_id is None:
@@ -27,7 +27,7 @@ def guardar_texto_documento(code, extracted_text, cleaned_text):
 def guardar_tokens_documento(code, tokens, stems):
 	with get_connection() as connection:
 		document_id = connection.execute(
-			"SELECT id FROM documents WHERE code = %s",
+			"SELECT id FROM documents WHERE code = %s AND is_active",
 			(code,),
 		).fetchone()
 		if document_id is None:
@@ -56,6 +56,7 @@ def obtener_documentos_pln():
 				   array_agg(t.token ORDER BY t.position) AS tokens
 			FROM documents AS d
 			JOIN document_tokens AS t ON t.document_id = d.id
+			WHERE d.is_active
 			GROUP BY d.id, d.code
 			ORDER BY d.id
 			"""
@@ -73,6 +74,7 @@ def obtener_textos_limpios():
 			SELECT d.code, dt.cleaned_text
 			FROM documents AS d
 			JOIN document_texts AS dt ON dt.document_id = d.id
+			WHERE d.is_active
 			ORDER BY d.id
 			"""
 		).fetchall()
@@ -90,6 +92,7 @@ def obtener_campos_experimentales():
 			       dt.extracted_text, dt.cleaned_text
 			FROM documents AS d
 			JOIN document_texts AS dt ON dt.document_id = d.id
+			WHERE d.is_active
 			ORDER BY d.id
 			"""
 		).fetchall()

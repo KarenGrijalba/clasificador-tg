@@ -19,3 +19,11 @@ __pycache__/
 # Archivos generados y datos locales
 storage/
 *.log
+
+# Archivos de migraciones y scripts
+migrations/
+scripts/ 
+
+# Archivos de documentación
+*.md
+

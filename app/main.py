@@ -1,12 +1,22 @@
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from app.api.routers.autenticacion import router as autenticacion_router
+from app.api.routers.categorias import (
+    admin_categorias_router,
+    categorias_router,
+)
 from app.api.routers.documentos import router as documentos_router
 from app.api.routers.experimentos import router as experimentos_router
+from app.api.routers.usuarios import router as usuarios_router
 
 app = FastAPI()
+app.include_router(categorias_router)
+app.include_router(admin_categorias_router)
 app.include_router(documentos_router)
 app.include_router(experimentos_router)
+app.include_router(autenticacion_router)
+app.include_router(usuarios_router)
 
 
 def custom_openapi():
