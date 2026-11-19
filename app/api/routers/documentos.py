@@ -125,6 +125,7 @@ def consultar_todos_los_documentos_admin(
 def buscar_documentos_admin_endpoint(
     q: str = Query(min_length=1),
     categoria_id: int | None = Query(default=None, ge=1),
+    activo: bool | None = Query(default=None),
     pagina: int = Query(default=1, ge=1),
     por_pagina: int = Query(default=20, ge=1, le=100),
 ):
@@ -134,6 +135,7 @@ def buscar_documentos_admin_endpoint(
             pagina,
             por_pagina,
             categoria_id,
+            activo,
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

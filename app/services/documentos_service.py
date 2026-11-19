@@ -106,6 +106,7 @@ def buscar_documentos_admin_service(
     pagina,
     por_pagina,
     categoria_id=None,
+    activo=None,
 ):
     if not query or not query.strip():
         raise ValueError("La búsqueda administrativa necesita un término.")
@@ -116,6 +117,7 @@ def buscar_documentos_admin_service(
         por_pagina,
         (pagina - 1) * por_pagina,
         categoria_id,
+        activo,
     )
     return {
         "total": total,

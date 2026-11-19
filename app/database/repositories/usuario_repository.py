@@ -70,17 +70,20 @@ def obtener_usuario_por_id(user_id, incluir_inactivo=True):
     return _mapear_usuario(row)
 
 
-def listar_usuarios(query, incluir_inactivos, limit, offset):
+def listar_usuarios(query, incluir_inactivos, limit, offset, activo=None):
     pattern = f"%{query.strip()}%" if query and query.strip() else None
+    estado = activo if activo is not None else (
+        None if incluir_inactivos else True
+    )
     where_clause = """
-        (%s OR is_active)
+        (%s::boolean IS NULL OR is_active = %s)
         AND (
             %s::text IS NULL
             OR name ILIKE %s
             OR email ILIKE %s
         )
     """
-    parameters = (incluir_inactivos, pattern, pattern, pattern)
+    parameters = (estado, estado, pattern, pattern, pattern)
     with get_connection() as connection:
         total = connection.execute(
             "SELECT COUNT(*) FROM public.users WHERE " + where_clause,

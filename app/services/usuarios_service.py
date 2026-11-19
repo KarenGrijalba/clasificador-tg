@@ -51,12 +51,19 @@ def obtener_usuario_service(user_id, incluir_inactivo=True):
     return usuario
 
 
-def listar_usuarios_service(query, incluir_inactivos, pagina, por_pagina):
+def listar_usuarios_service(
+    query,
+    incluir_inactivos,
+    pagina,
+    por_pagina,
+    activo=None,
+):
     total, usuarios = listar_usuarios(
         query,
         incluir_inactivos,
         por_pagina,
         (pagina - 1) * por_pagina,
+        activo,
     )
     return {
         "total": total,

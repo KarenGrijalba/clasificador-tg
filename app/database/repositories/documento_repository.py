@@ -151,8 +151,10 @@ def _buscar_documentos(
 	offset,
 	incluir_inactivos,
 	category_id=None,
+	activo=None,
 ):
 	pattern = f"%{query.strip()}%" if query and query.strip() else None
+	estado = True if not incluir_inactivos else activo
 	search_cte = "WITH filtro AS (SELECT %s::text AS pattern) "
 	search_clause = """
 		(
@@ -177,14 +179,23 @@ def _buscar_documentos(
 			+ "SELECT COUNT(*) FROM documents AS d CROSS JOIN filtro "
 			+ "WHERE (%s OR d.is_active) "
 			+ "AND (%s::bigint IS NULL OR d.category_id = %s) AND "
+			+ "(%s::boolean IS NULL OR d.is_active = %s) AND "
 			+ search_clause,
-			(pattern, incluir_inactivos, category_id, category_id),
+			(
+				pattern,
+				incluir_inactivos,
+				category_id,
+				category_id,
+				estado,
+				estado,
+			),
 		).fetchone()[0]
 		rows = connection.execute(
 			search_cte
 			+ _CONSULTA_DOCUMENTO
 			+ " CROSS JOIN filtro WHERE (%s OR d.is_active) "
 			+ "AND (%s::bigint IS NULL OR d.category_id = %s) AND "
+			+ "(%s::boolean IS NULL OR d.is_active = %s) AND "
 			+ search_clause
 			+ " ORDER BY d.code ASC, d.id ASC LIMIT %s OFFSET %s",
 			(
@@ -192,6 +203,8 @@ def _buscar_documentos(
 				incluir_inactivos,
 				category_id,
 				category_id,
+				estado,
+				estado,
 				limit,
 				offset,
 			),
@@ -207,8 +220,14 @@ def listar_documentos_admin(limit, offset, category_id=None):
 	return _buscar_documentos(None, limit, offset, True, category_id)
 
 
-def buscar_documentos_admin(query, limit, offset, category_id=None):
-	return _buscar_documentos(query, limit, offset, True, category_id)
+def buscar_documentos_admin(
+	query,
+	limit,
+	offset,
+	category_id=None,
+	activo=None,
+):
+	return _buscar_documentos(query, limit, offset, True, category_id, activo)
 
 
 def cambiar_estado_activo(code, is_active):

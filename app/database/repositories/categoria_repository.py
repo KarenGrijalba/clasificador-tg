@@ -47,17 +47,20 @@ def crear_categoria(nombre, descripcion):
     return _mapear_categoria(row)
 
 
-def listar_categorias(query, incluir_inactivas, limit, offset):
+def listar_categorias(query, incluir_inactivas, limit, offset, activo=None):
     pattern = f"%{query.strip()}%" if query and query.strip() else None
+    estado = activo if activo is not None else (
+        None if incluir_inactivas else True
+    )
     where_clause = """
-        (%s OR is_active)
+        (%s::boolean IS NULL OR is_active = %s)
         AND (
             %s::text IS NULL
             OR name ILIKE %s
             OR description ILIKE %s
         )
     """
-    parameters = (incluir_inactivas, pattern, pattern, pattern)
+    parameters = (estado, estado, pattern, pattern, pattern)
     with get_connection() as connection:
         total = connection.execute(
             "SELECT COUNT(*) FROM public.categories WHERE " + where_clause,

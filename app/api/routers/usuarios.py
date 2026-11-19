@@ -37,6 +37,7 @@ router = APIRouter(
 def consultar_usuarios(
     q: str | None = Query(default=None),
     incluir_inactivos: bool = Query(default=True),
+    activo: bool | None = Query(default=None),
     pagina: int = Query(default=1, ge=1),
     por_pagina: int = Query(default=20, ge=1, le=100),
 ):
@@ -45,6 +46,7 @@ def consultar_usuarios(
         incluir_inactivos,
         pagina,
         por_pagina,
+        activo,
     )
 
 

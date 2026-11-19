@@ -60,6 +60,7 @@ admin_categorias_router = APIRouter(
 def consultar_categorias(
     q: str | None = Query(default=None),
     incluir_inactivas: bool = Query(default=True),
+    activo: bool | None = Query(default=None),
     pagina: int = Query(default=1, ge=1),
     por_pagina: int = Query(default=20, ge=1, le=100),
 ):
@@ -68,6 +69,7 @@ def consultar_categorias(
         incluir_inactivas,
         pagina,
         por_pagina,
+        activo,
     )
 
 

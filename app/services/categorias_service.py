@@ -42,12 +42,19 @@ def crear_categoria_service(nombre, descripcion):
         raise CategoriaDuplicadaError from error
 
 
-def listar_categorias_service(query, incluir_inactivas, pagina, por_pagina):
+def listar_categorias_service(
+    query,
+    incluir_inactivas,
+    pagina,
+    por_pagina,
+    activo=None,
+):
     total, categorias = listar_categorias(
         query,
         incluir_inactivas,
         por_pagina,
         (pagina - 1) * por_pagina,
+        activo,
     )
     return {
         "total": total,
