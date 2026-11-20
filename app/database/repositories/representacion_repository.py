@@ -7,6 +7,13 @@ from app.database.db import get_connection
 from app.database.repositories.helpers import execute_many
 
 
+def desactivar_representaciones_activas():
+	with get_connection() as connection:
+		connection.execute(
+			"UPDATE representation_runs SET is_active = false WHERE is_active"
+		)
+
+
 def guardar_representaciones(representaciones, document_codes):
 	"""Guarda matrices dispersas y vocabularios en una transacción."""
 	with get_connection() as connection:

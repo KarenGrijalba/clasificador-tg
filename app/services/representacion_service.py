@@ -2,6 +2,7 @@
 
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from app.database.repositories.representacion_repository import (
+    desactivar_representaciones_activas,
     guardar_representaciones,
 )
 from app.database.repositories.texto_repository import obtener_documentos_pln
@@ -23,9 +24,15 @@ def construir_corpus(datos_pln):
 def actualizar_representacion():
     documentos = obtener_documentos_pln()
     if not documentos:
+        desactivar_representaciones_activas()
         return {
-            "exito": False,
-            "mensaje": "No existen documentos preprocesados."
+            "exito": True,
+            "representacion_activa": False,
+            "documentos": 0,
+            "mensaje": (
+                "No quedan documentos preprocesados; no hay una "
+                "representación activa."
+            ),
         }
 
     corpus = construir_corpus(documentos)
@@ -43,6 +50,7 @@ def actualizar_representacion():
 
     return {
         "exito": True,
+        "representacion_activa": True,
         "documentos": len(corpus),
         "bow": {
             "tecnica": "bow",

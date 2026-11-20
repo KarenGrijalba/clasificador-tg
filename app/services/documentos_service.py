@@ -50,6 +50,14 @@ def _actualizar_representacion_activa():
         }
 
     if resultado.get("exito"):
+        if not resultado.get("representacion_activa", True):
+            return {
+                "representacion_actualizada": False,
+                "advertencia": resultado.get(
+                    "mensaje",
+                    "No hay una representación activa para el corpus.",
+                ),
+            }
         return {
             "representacion_actualizada": True,
             "advertencia": None,

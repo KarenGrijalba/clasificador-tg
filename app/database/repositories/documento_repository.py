@@ -264,6 +264,9 @@ def eliminar_documento(code):
 		if document is None:
 			return False
 		document_id = document[0]
+		connection.execute(
+			"UPDATE representation_runs SET is_active = false WHERE is_active"
+		)
 		author_ids = [
 			row[0]
 			for row in connection.execute(
