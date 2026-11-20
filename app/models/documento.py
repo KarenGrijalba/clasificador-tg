@@ -15,6 +15,7 @@ class DocumentoCargaResultado(BaseModel):
     exito: bool
     id_documento: str | None = None
     palabras_clave: list[str] | None = None
+    clasificacion: dict[str, Any] | None = None
     error: str | None = None
     etapa_fallida: str | None = None
     datos_parciales_guardados: bool | None = None
@@ -38,6 +39,7 @@ class ReprocesamientoResponse(BaseModel):
     archivo: str
     exito: bool
     palabras_clave: list[str] | None = None
+    clasificacion: dict[str, Any] | None = None
     representacion: dict[str, Any] | None = None
     etapa_fallida: str | None = None
     datos_parciales_guardados: bool | None = None
@@ -61,6 +63,11 @@ class DocumentoResponse(BaseModel):
     pdf_url: str | None
     categoria_id: int | None = None
     categoria_nombre: str | None = None
+    categoria_predicha_id: int | None = None
+    categoria_predicha_nombre: str | None = None
+    confianza: float | None = None
+    umbral_revision: float | None = None
+    sugerencia_revision: bool | None = None
 
 
 class AsignarCategoriaDocumentoRequest(BaseModel):

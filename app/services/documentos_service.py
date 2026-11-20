@@ -29,8 +29,12 @@ from app.services.errores_documento import (
 from app.services.representacion_service import actualizar_representacion
 
 
-def _agregar_url_pdf(documento):
-    return {
+def _agregar_url_pdf(documento, rol="consultor"):
+    categoria_real_id = documento["categoria_id"]
+    categoria_real_nombre = documento["categoria_nombre"]
+    categoria_predicha_id = documento["categoria_predicha_id"]
+    categoria_predicha_nombre = documento["categoria_predicha_nombre"]
+    resultado = {
         **documento,
         "pdf_url": (
             f"/documentos/{documento['codigo']}/pdf"
@@ -38,6 +42,33 @@ def _agregar_url_pdf(documento):
             else None
         ),
     }
+
+    if rol == "administrador":
+        resultado["sugerencia_revision"] = (
+            None
+            if (
+                documento["confianza"] is None
+                or documento["umbral_revision"] is None
+            )
+            else documento["confianza"] < documento["umbral_revision"]
+        )
+    else:
+        resultado["categoria_id"] = (
+            categoria_real_id
+            if categoria_real_id is not None
+            else categoria_predicha_id
+        )
+        resultado["categoria_nombre"] = (
+            categoria_real_nombre
+            if categoria_real_id is not None
+            else categoria_predicha_nombre
+        )
+        resultado.pop("categoria_predicha_id", None)
+        resultado.pop("categoria_predicha_nombre", None)
+        resultado.pop("confianza", None)
+        resultado.pop("umbral_revision", None)
+        resultado.pop("sugerencia_revision", None)
+    return resultado
 
 
 def _actualizar_representacion_activa():
@@ -76,6 +107,7 @@ def buscar_documentos_service(
     pagina,
     por_pagina,
     categoria_id=None,
+    rol="consultor",
 ):
     if categoria_id is not None:
         obtener_categoria_activa_service(categoria_id)
@@ -89,7 +121,9 @@ def buscar_documentos_service(
         "total": total,
         "pagina": pagina,
         "por_pagina": por_pagina,
-        "documentos": [_agregar_url_pdf(documento) for documento in documentos],
+        "documentos": [
+            _agregar_url_pdf(documento, rol) for documento in documentos
+        ],
     }
 
 
@@ -105,7 +139,10 @@ def listar_documentos_admin_service(pagina, por_pagina, categoria_id=None):
         "total": total,
         "pagina": pagina,
         "por_pagina": por_pagina,
-        "documentos": [_agregar_url_pdf(documento) for documento in documentos],
+        "documentos": [
+            _agregar_url_pdf(documento, "administrador")
+            for documento in documentos
+        ],
     }
 
 
@@ -131,15 +168,18 @@ def buscar_documentos_admin_service(
         "total": total,
         "pagina": pagina,
         "por_pagina": por_pagina,
-        "documentos": [_agregar_url_pdf(documento) for documento in documentos],
+        "documentos": [
+            _agregar_url_pdf(documento, "administrador")
+            for documento in documentos
+        ],
     }
 
 
-def obtener_documento_service(codigo):
+def obtener_documento_service(codigo, rol="consultor"):
     documento = obtener_documento_activo(codigo)
     if documento is None:
         raise DocumentoNoEncontradoError(codigo)
-    return _agregar_url_pdf(documento)
+    return _agregar_url_pdf(documento, rol)
 
 
 def asignar_categoria_documento_service(codigo, categoria_id):
@@ -154,7 +194,7 @@ def asignar_categoria_documento_service(codigo, categoria_id):
         raise CategoriaInactivaError(categoria_id)
     if estado != "ok":
         raise RuntimeError(f"Estado inesperado al asignar categoría: {estado}")
-    return _agregar_url_pdf(documento)
+    return _agregar_url_pdf(documento, "administrador")
 
 
 def obtener_pdf_service(codigo):
@@ -185,7 +225,7 @@ def actualizar_documento_service(codigo, cambios):
         palabras_clave or [],
         datetime.now().isoformat(timespec="seconds"),
     )
-    return obtener_documento_service(codigo)
+    return obtener_documento_service(codigo, "administrador")
 
 
 def inactivar_documento_service(codigo):

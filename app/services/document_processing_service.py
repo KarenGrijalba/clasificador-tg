@@ -16,6 +16,7 @@ from app.services.errores_documento import (
     DocumentoNoEncontradoError,
 )
 from app.services.extraccion_service import extraer_texto_pdf
+from app.services.clasificacion_service import clasificar_y_guardar_documento
 from app.services.preprocesamiento_service import procesar_texto, guardar_pln
 from app.services.representacion_service import actualizar_representacion
 from app.services.texto_service import guardar_resultado_extraccion
@@ -47,6 +48,17 @@ def procesar_etapas_documento(id_documento, contenido_pdf):
 
         guardar_resultado_extraccion(id_documento, resultado_extraccion)
 
+        etapa = "clasificacion"
+        actualizar_estado_documento(
+            id_documento,
+            estado="procesando",
+            etapa=etapa,
+        )
+        resultado_clasificacion = clasificar_y_guardar_documento(
+            id_documento,
+            resultado_extraccion["texto_limpio"],
+        )
+
         etapa = "preprocesamiento"
         resultado_pln = procesar_texto(
             id_documento,
@@ -61,7 +73,8 @@ def procesar_etapas_documento(id_documento, contenido_pdf):
 
         return {
             "exito": True,
-            "palabras_clave": resultado_extraccion.get("palabras_clave", [])
+            "palabras_clave": resultado_extraccion.get("palabras_clave", []),
+            "clasificacion": resultado_clasificacion,
         }
     except Exception as error:
         actualizar_estado_documento(
@@ -145,6 +158,9 @@ async def procesar_lote_documentos(
             continue
 
         resultado["palabras_clave"] = resultado_procesamiento["palabras_clave"]
+        resultado["clasificacion"] = resultado_procesamiento.get(
+            "clasificacion"
+        )
         documentos_para_vectorizar.append((id_doc, resultado))
 
     resultado_representacion = None
@@ -219,6 +235,7 @@ def reprocesar_documento_service(codigo):
         "archivo": nombre_original,
         "exito": True,
         "palabras_clave": resultado["palabras_clave"],
+        "clasificacion": resultado.get("clasificacion"),
         "representacion": representacion,
     }
 

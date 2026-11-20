@@ -490,6 +490,37 @@ CREATE TABLE public.revoked_access_tokens (
 CREATE INDEX idx_revoked_access_tokens_expires_at
 ON public.revoked_access_tokens (expires_at);
 
+CREATE TABLE public.document_classifications (
+    document_id bigint NOT NULL,
+    predicted_category_id bigint NOT NULL,
+    model_name text NOT NULL,
+    model_parameters jsonb DEFAULT '{}'::jsonb NOT NULL,
+    scores_by_category jsonb NOT NULL,
+    confidence double precision NOT NULL,
+    review_threshold double precision NOT NULL,
+    artifact_sha256 character(64),
+    classified_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT document_classifications_pkey PRIMARY KEY (document_id),
+    CONSTRAINT document_classifications_model_name_check
+        CHECK (btrim(model_name) <> ''::text),
+    CONSTRAINT document_classifications_model_parameters_check
+        CHECK (jsonb_typeof(model_parameters) = 'object'::text),
+    CONSTRAINT document_classifications_scores_by_category_check
+        CHECK (jsonb_typeof(scores_by_category) = 'object'::text),
+    CONSTRAINT document_classifications_confidence_check
+        CHECK ((confidence >= 0.0) AND (confidence <= 1.0)),
+    CONSTRAINT document_classifications_review_threshold_check
+        CHECK ((review_threshold >= 0.0) AND (review_threshold <= 1.0)),
+    CONSTRAINT document_classifications_document_id_fkey
+        FOREIGN KEY (document_id) REFERENCES public.documents(id) ON DELETE CASCADE,
+    CONSTRAINT document_classifications_predicted_category_id_fkey
+        FOREIGN KEY (predicted_category_id) REFERENCES public.categories(id)
+        ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_document_classifications_predicted_category
+ON public.document_classifications (predicted_category_id);
+
 
 --
 -- PostgreSQL database dump complete

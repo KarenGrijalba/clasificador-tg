@@ -58,6 +58,10 @@ def _mapear_documento(row):
 		is_active,
 		category_id,
 		category_name,
+		predicted_category_id,
+		predicted_category_name,
+		confidence,
+		review_threshold,
 	) = row
 	return {
 		"codigo": code,
@@ -75,6 +79,10 @@ def _mapear_documento(row):
 		"activo": is_active,
 		"categoria_id": category_id,
 		"categoria_nombre": category_name,
+		"categoria_predicha_id": predicted_category_id,
+		"categoria_predicha_nombre": predicted_category_name,
+		"confianza": confidence,
+		"umbral_revision": review_threshold,
 	}
 
 
@@ -83,9 +91,15 @@ _CONSULTA_DOCUMENTO = """
 	       COALESCE(author_data.names, ARRAY[]::TEXT[]),
 	       d.publication_year, d.keywords, d.page_count, d.status,
 	       d.processing_stage, d.processing_error, d.uploaded_at, d.updated_at,
-	       d.is_active, d.category_id, c.name
+	       d.is_active, d.category_id, c.name,
+	       dc.predicted_category_id, predicted_category.name,
+	       dc.confidence, dc.review_threshold
 	FROM documents AS d
 	LEFT JOIN public.categories AS c ON c.id = d.category_id
+	LEFT JOIN public.document_classifications AS dc
+	  ON dc.document_id = d.id
+	LEFT JOIN public.categories AS predicted_category
+	  ON predicted_category.id = dc.predicted_category_id
 	LEFT JOIN LATERAL (
 		SELECT array_agg(a.name ORDER BY da.position) AS names
 		FROM document_authors AS da
@@ -266,6 +280,10 @@ def eliminar_documento(code):
 		document_id = document[0]
 		connection.execute(
 			"UPDATE representation_runs SET is_active = false WHERE is_active"
+		)
+		connection.execute(
+			"DELETE FROM document_classifications WHERE document_id = %s",
+			(document_id,),
 		)
 		author_ids = [
 			row[0]

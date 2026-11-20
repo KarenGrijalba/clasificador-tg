@@ -78,15 +78,33 @@ async def cargar_documento(
     return await procesar_lote_documentos(leer_archivos())
 
 
-@router.get("/documentos", response_model=BuscarDocumentosResponse)
+@router.get(
+    "/documentos",
+    response_model=BuscarDocumentosResponse,
+    response_model_exclude_unset=True,
+)
 def consultar_documentos(
     q: str | None = Query(default=None),
     categoria_id: int | None = Query(default=None, ge=1),
     pagina: int = Query(default=1, ge=1),
     por_pagina: int = Query(default=20, ge=1, le=100),
+    usuario: dict = Depends(usuario_actual),
 ):
     try:
-        return buscar_documentos_service(q, pagina, por_pagina, categoria_id)
+        if usuario["rol"] == "administrador":
+            return buscar_documentos_service(
+                q,
+                pagina,
+                por_pagina,
+                categoria_id,
+                "administrador",
+            )
+        return buscar_documentos_service(
+            q,
+            pagina,
+            por_pagina,
+            categoria_id,
+        )
     except (CategoriaNoEncontradaError, CategoriaInactivaError) as error:
         raise HTTPException(
             status_code=404,
@@ -146,10 +164,17 @@ def buscar_documentos_admin_endpoint(
         ) from error
 
 
-@router.get("/documentos/{codigo}", response_model=DocumentoResponse)
-def consultar_documento(codigo: str):
+@router.get(
+    "/documentos/{codigo}",
+    response_model=DocumentoResponse,
+    response_model_exclude_unset=True,
+)
+def consultar_documento(
+    codigo: str,
+    usuario: dict = Depends(usuario_actual),
+):
     try:
-        return obtener_documento_service(codigo)
+        return obtener_documento_service(codigo, usuario["rol"])
     except DocumentoNoEncontradoError as error:
         raise HTTPException(
             status_code=404,
