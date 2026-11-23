@@ -9,6 +9,10 @@ class DocumentoInactivoError(Exception):
     """La operación requiere un documento activo."""
 
 
+class PrediccionNoEncontradaError(Exception):
+    """El documento aún no tiene una predicción registrada."""
+
+
 class DocumentoDuplicadoError(ValueError):
     def __init__(self, codigo: str, activo: bool):
         self.codigo = codigo

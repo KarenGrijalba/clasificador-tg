@@ -46,6 +46,7 @@ def _mapear_documento(row):
 		code,
 		original_filename,
 		title,
+		summary,
 		authors,
 		publication_year,
 		keywords,
@@ -67,6 +68,7 @@ def _mapear_documento(row):
 		"codigo": code,
 		"nombre_original": original_filename,
 		"titulo": title,
+		"resumen": summary,
 		"autores": authors or [],
 		"anio_publicacion": publication_year,
 		"palabras_clave": keywords or [],
@@ -87,7 +89,7 @@ def _mapear_documento(row):
 
 
 _CONSULTA_DOCUMENTO = """
-	SELECT d.code, d.original_filename, d.title,
+	SELECT d.code, d.original_filename, d.title, d.summary,
 	       COALESCE(author_data.names, ARRAY[]::TEXT[]),
 	       d.publication_year, d.keywords, d.page_count, d.status,
 	       d.processing_stage, d.processing_error, d.uploaded_at, d.updated_at,
@@ -166,6 +168,7 @@ def _buscar_documentos(
 	incluir_inactivos,
 	category_id=None,
 	activo=None,
+	orden_fecha_carga=False,
 ):
 	pattern = f"%{query.strip()}%" if query and query.strip() else None
 	estado = True if not incluir_inactivos else activo
@@ -190,9 +193,12 @@ def _buscar_documentos(
 	with get_connection() as connection:
 		total = connection.execute(
 			search_cte
-			+ "SELECT COUNT(*) FROM documents AS d CROSS JOIN filtro "
+			+ "SELECT COUNT(*) FROM documents AS d "
+			+ "LEFT JOIN public.document_classifications AS dc "
+			+ "ON dc.document_id = d.id CROSS JOIN filtro "
 			+ "WHERE (%s OR d.is_active) "
-			+ "AND (%s::bigint IS NULL OR d.category_id = %s) AND "
+			+ "AND (%s::bigint IS NULL OR "
+			+ "COALESCE(d.category_id, dc.predicted_category_id) = %s) AND "
 			+ "(%s::boolean IS NULL OR d.is_active = %s) AND "
 			+ search_clause,
 			(
@@ -208,10 +214,16 @@ def _buscar_documentos(
 			search_cte
 			+ _CONSULTA_DOCUMENTO
 			+ " CROSS JOIN filtro WHERE (%s OR d.is_active) "
-			+ "AND (%s::bigint IS NULL OR d.category_id = %s) AND "
+			+ "AND (%s::bigint IS NULL OR "
+			+ "COALESCE(d.category_id, dc.predicted_category_id) = %s) AND "
 			+ "(%s::boolean IS NULL OR d.is_active = %s) AND "
 			+ search_clause
-			+ " ORDER BY d.code ASC, d.id ASC LIMIT %s OFFSET %s",
+			+ (
+				" ORDER BY d.uploaded_at DESC, d.id DESC"
+				if orden_fecha_carga
+				else " ORDER BY d.code ASC, d.id ASC"
+			)
+			+ " LIMIT %s OFFSET %s",
 			(
 				pattern,
 				incluir_inactivos,
@@ -230,8 +242,44 @@ def buscar_documentos_activos(query, limit, offset, category_id=None):
 	return _buscar_documentos(query, limit, offset, False, category_id)
 
 
-def listar_documentos_admin(limit, offset, category_id=None):
-	return _buscar_documentos(None, limit, offset, True, category_id)
+def listar_documentos_admin(
+	limit,
+	offset,
+	category_id=None,
+	activo=None,
+	orden_fecha_carga=False,
+):
+	return _buscar_documentos(
+		None,
+		limit,
+		offset,
+		True,
+		category_id,
+		activo,
+		orden_fecha_carga,
+	)
+
+
+def obtener_estados_procesamiento_documentos(codigos):
+	with get_connection() as connection:
+		rows = connection.execute(
+			"""
+			SELECT code, status, processing_stage, processing_error
+			FROM public.documents
+			WHERE code = ANY(%s)
+			ORDER BY code
+			""",
+			(codigos,),
+		).fetchall()
+	return [
+		{
+			"codigo": code,
+			"estado": status,
+			"etapa_procesamiento": stage,
+			"error_procesamiento": error,
+		}
+		for code, status, stage, error in rows
+	]
 
 
 def buscar_documentos_admin(
@@ -351,16 +399,37 @@ def guardar_documento(documento, pdf_data):
 			},
 		)
 
-def actualizar_metadatos_documento(code, title, authors, year, keywords, updated_at):
+def actualizar_metadatos_documento(
+	code,
+	title,
+	summary,
+	authors,
+	year,
+	keywords,
+	updated_at,
+	*,
+	preservar_resumen=False,
+):
 	with get_connection() as connection:
 		document = connection.execute(
 			"""
 			UPDATE documents
-			SET title = %s, publication_year = %s, keywords = %s, updated_at = %s
+			SET title = %s,
+				summary = CASE WHEN %s THEN summary ELSE %s END,
+				publication_year = %s,
+				keywords = %s, updated_at = %s
 			WHERE code = %s AND is_active
 			RETURNING id
 			""",
-			(title, year, keywords, updated_at, code),
+			(
+				title,
+				preservar_resumen,
+				summary,
+				year,
+				keywords,
+				updated_at,
+				code,
+			),
 		).fetchone()
 		if document is None:
 			raise ValueError(

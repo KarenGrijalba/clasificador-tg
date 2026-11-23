@@ -33,6 +33,30 @@ class CargaDocumentosResponse(BaseModel):
     resultados: list[DocumentoCargaResultado]
 
 
+class DocumentoCargaInicioResultado(BaseModel):
+    archivo: str
+    aceptado: bool
+    id_documento: str | None = None
+    error: str | None = None
+    etapa_fallida: str | None = None
+    id_documento_existente: str | None = None
+
+
+class CargaDocumentosInicioResponse(BaseModel):
+    mensaje: str
+    total: int
+    aceptados: int
+    fallidos: int
+    resultados: list[DocumentoCargaInicioResultado]
+
+
+class EstadoProcesamientoDocumentoResponse(BaseModel):
+    codigo: str
+    estado: str
+    etapa_procesamiento: str | None
+    error_procesamiento: str | None
+
+
 class ReprocesamientoResponse(BaseModel):
     mensaje: str
     id_documento: str
@@ -46,10 +70,25 @@ class ReprocesamientoResponse(BaseModel):
     error: str | None = None
 
 
+class PrediccionDocumentoResponse(BaseModel):
+    codigo: str
+    categoria_predicha_id: int
+    categoria_predicha_nombre: str
+    modelo: str
+    parametros_modelo: dict[str, Any]
+    probabilidades: dict[str, float]
+    confianza: float
+    umbral_revision: float
+    sugerencia_revision: bool
+    hash_artefacto: str | None
+    fecha_clasificacion: datetime
+
+
 class DocumentoResponse(BaseModel):
     codigo: str
     nombre_original: str
     titulo: str | None
+    resumen: str | None = None
     autores: list[str]
     anio_publicacion: int | None
     palabras_clave: list[str]
@@ -63,6 +102,7 @@ class DocumentoResponse(BaseModel):
     pdf_url: str | None
     categoria_id: int | None = None
     categoria_nombre: str | None = None
+    categoria_es_predicha: bool = False
     categoria_predicha_id: int | None = None
     categoria_predicha_nombre: str | None = None
     confianza: float | None = None
@@ -83,6 +123,7 @@ class BuscarDocumentosResponse(BaseModel):
 
 class ActualizarDocumentoRequest(BaseModel):
     titulo: str | None = None
+    resumen: str | None = None
     autores: list[str] | None = None
     anio_publicacion: int | None = Field(default=None, ge=0, le=32767)
     palabras_clave: list[str] | None = None

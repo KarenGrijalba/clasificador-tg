@@ -11,7 +11,6 @@ from app.api.routers.categorias import (
     categorias_router,
 )
 from app.api.routers.documentos import router as documentos_router
-from app.api.routers.experimentos import router as experimentos_router
 from app.api.routers.usuarios import router as usuarios_router
 
 cargar_variables_entorno()
@@ -34,7 +33,6 @@ app.add_middleware(
 app.include_router(categorias_router)
 app.include_router(admin_categorias_router)
 app.include_router(documentos_router)
-app.include_router(experimentos_router)
 app.include_router(autenticacion_router)
 app.include_router(usuarios_router)
 

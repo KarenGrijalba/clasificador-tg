@@ -5,6 +5,40 @@ from psycopg.types.json import Jsonb
 from app.database.db import get_connection
 
 
+def obtener_prediccion_documento(codigo):
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT d.id, dc.predicted_category_id, c.name, dc.model_name,
+                   dc.model_parameters, dc.scores_by_category, dc.confidence,
+                   dc.review_threshold, dc.artifact_sha256, dc.classified_at
+            FROM public.documents AS d
+            LEFT JOIN public.document_classifications AS dc
+              ON dc.document_id = d.id
+            LEFT JOIN public.categories AS c
+              ON c.id = dc.predicted_category_id
+            WHERE d.code = %s
+            """,
+            (codigo,),
+        ).fetchone()
+
+    if row is None:
+        return False, None
+    if row[1] is None:
+        return True, None
+    return True, {
+        "categoria_predicha_id": row[1],
+        "categoria_predicha_nombre": row[2],
+        "modelo": row[3],
+        "parametros_modelo": row[4],
+        "probabilidades": row[5],
+        "confianza": row[6],
+        "umbral_revision": row[7],
+        "hash_artefacto": row[8],
+        "fecha_clasificacion": row[9],
+    }
+
+
 def obtener_documentos_para_entrenamiento():
     with get_connection() as connection:
         rows = connection.execute(

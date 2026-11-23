@@ -60,6 +60,11 @@ def procesar_etapas_documento(id_documento, contenido_pdf):
         )
 
         etapa = "preprocesamiento"
+        actualizar_estado_documento(
+            id_documento,
+            estado="procesando",
+            etapa=etapa,
+        )
         resultado_pln = procesar_texto(
             id_documento,
             resultado_extraccion["texto_limpio"]
@@ -106,75 +111,76 @@ def reconstruir_representacion(codigos_documento):
     return resultado
 
 
-async def procesar_lote_documentos(
-    archivos: AsyncIterable[tuple[str, bytes]],
-):
-    resultados = []
+def _registrar_documento_para_procesamiento(nombre, contenido):
+    resultado = {"archivo": nombre, "exito": False}
+    if not nombre.lower().endswith(".pdf"):
+        resultado["error"] = "Solo se permiten archivos PDF"
+        resultado["etapa_fallida"] = "validacion"
+        return resultado, None
+
+    if not validar_integridad_pdf(contenido):
+        resultado["error"] = "El archivo PDF está dañado o no es válido"
+        resultado["etapa_fallida"] = "validacion"
+        return resultado, None
+
+    id_documento = generar_nuevo_codigo()
+    try:
+        guardar_pdf(id_documento, nombre, contenido)
+    except DocumentoDuplicadoError as error:
+        resultado.update({
+            "error": str(error),
+            "etapa_fallida": "guardado",
+            "id_documento_existente": error.codigo,
+            "documento_inactivo": not error.activo,
+            "acciones_disponibles": (
+                ["consultar", "reprocesar"]
+                if error.activo
+                else ["reactivar", "reactivar_y_reprocesar"]
+            ),
+        })
+        return resultado, None
+    except Exception as error:
+        resultado["error"] = str(error)
+        resultado["etapa_fallida"] = "guardado"
+        return resultado, None
+
+    resultado["id_documento"] = id_documento
+    return resultado, (id_documento, nombre, contenido)
+
+
+def _procesar_documentos_registrados(documentos, resultados):
     documentos_para_vectorizar = []
-
-    async for nombre, contenido in archivos:
-        resultado = {"archivo": nombre, "exito": False}
-        resultados.append(resultado)
-
-        if not nombre.lower().endswith(".pdf"):
-            resultado["error"] = "Solo se permiten archivos PDF"
-            resultado["etapa_fallida"] = "validacion"
-            continue
-
-        if not validar_integridad_pdf(contenido):
-            resultado["error"] = "El archivo PDF está dañado o no es válido"
-            resultado["etapa_fallida"] = "validacion"
-            continue
-
-        id_doc = generar_nuevo_codigo()
-        resultado["id_documento"] = id_doc
-        registrado = False
-        try:
-            guardar_pdf(id_doc, nombre, contenido)
-            registrado = True
-        except DocumentoDuplicadoError as error:
-            resultado.pop("id_documento", None)
-            resultado.update({
-                "error": str(error),
-                "etapa_fallida": "guardado",
-                "id_documento_existente": error.codigo,
-                "documento_inactivo": not error.activo,
-                "acciones_disponibles": (
-                    ["consultar", "reprocesar"]
-                    if error.activo
-                    else ["reactivar", "reactivar_y_reprocesar"]
-                ),
-            })
-            continue
-        except Exception as error:
-            resultado["error"] = str(error)
-            resultado["etapa_fallida"] = "guardado"
-            continue
-
-        resultado_procesamiento = procesar_etapas_documento(id_doc, contenido)
+    for (id_documento, _nombre, contenido), resultado in zip(
+        documentos,
+        resultados,
+    ):
+        resultado_procesamiento = procesar_etapas_documento(
+            id_documento,
+            contenido,
+        )
         if not resultado_procesamiento["exito"]:
             resultado.update(resultado_procesamiento)
-            resultado["datos_parciales_guardados"] = registrado
+            resultado["datos_parciales_guardados"] = True
             continue
 
         resultado["palabras_clave"] = resultado_procesamiento["palabras_clave"]
         resultado["clasificacion"] = resultado_procesamiento.get(
             "clasificacion"
         )
-        documentos_para_vectorizar.append((id_doc, resultado))
+        documentos_para_vectorizar.append((id_documento, resultado))
 
     resultado_representacion = None
     if documentos_para_vectorizar:
         try:
             resultado_representacion = reconstruir_representacion(
-                [id_doc for id_doc, _ in documentos_para_vectorizar]
+                [id_documento for id_documento, _ in documentos_para_vectorizar]
             )
             for _, resultado in documentos_para_vectorizar:
                 resultado["exito"] = True
         except Exception as error:
-            for id_doc, resultado in documentos_para_vectorizar:
+            for id_documento, resultado in documentos_para_vectorizar:
                 actualizar_estado_documento(
-                    id_doc,
+                    id_documento,
                     estado="error",
                     etapa="representacion",
                     error=str(error),
@@ -182,6 +188,63 @@ async def procesar_lote_documentos(
                 resultado["error"] = str(error)
                 resultado["etapa_fallida"] = "representacion"
                 resultado["datos_parciales_guardados"] = True
+    return resultado_representacion
+
+
+def registrar_lote_documentos(archivos):
+    resultados = []
+    documentos_registrados = []
+    for nombre, contenido in archivos:
+        resultado, documento = _registrar_documento_para_procesamiento(
+            nombre,
+            contenido,
+        )
+        resultado["aceptado"] = documento is not None
+        resultados.append(resultado)
+        if documento is not None:
+            documentos_registrados.append(documento)
+    return resultados, documentos_registrados
+
+
+def procesar_documentos_registrados(codigos):
+    documentos = []
+    resultados = []
+    for codigo in codigos:
+        documento = obtener_pdf_documento(codigo)
+        if documento is None:
+            continue
+        nombre, contenido, activo = documento
+        if not activo:
+            continue
+        documentos.append((codigo, nombre, contenido))
+        resultados.append({"archivo": nombre, "exito": False})
+    _procesar_documentos_registrados(documentos, resultados)
+
+
+async def procesar_lote_documentos(
+    archivos: AsyncIterable[tuple[str, bytes]],
+):
+    resultados = []
+    documentos_registrados = []
+
+    async for nombre, contenido in archivos:
+        resultado, documento = _registrar_documento_para_procesamiento(
+            nombre,
+            contenido,
+        )
+        resultados.append(resultado)
+        if documento is not None:
+            documentos_registrados.append(documento)
+
+    resultados_registrados = [
+        resultado
+        for resultado in resultados
+        if resultado.get("id_documento")
+    ]
+    resultado_representacion = _procesar_documentos_registrados(
+        documentos_registrados,
+        resultados_registrados,
+    )
 
     return {
         "mensaje": "Procesamiento por lotes finalizado",

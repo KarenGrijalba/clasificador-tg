@@ -83,26 +83,3 @@ def obtener_textos_limpios():
 		for code, texto in rows
 	]
 
-def obtener_campos_experimentales():
-	"""Obtiene metadatos y textos para experimentos por secciones."""
-	with get_connection() as connection:
-		rows = connection.execute(
-			"""
-			SELECT d.code, d.title, d.keywords,
-			       dt.extracted_text, dt.cleaned_text
-			FROM documents AS d
-			JOIN document_texts AS dt ON dt.document_id = d.id
-			WHERE d.is_active
-			ORDER BY d.id
-			"""
-		).fetchall()
-	return [
-		{
-			"id_documento": code,
-			"titulo": title or "",
-			"palabras_clave": keywords or [],
-			"texto_crudo": texto or "",
-			"texto_limpio": texto_limpio or "",
-		}
-		for code, title, keywords, texto, texto_limpio in rows
-	]

@@ -147,6 +147,7 @@ CREATE TABLE public.documents (
     sha256 character(64) NOT NULL,
     page_count integer,
     title text,
+    summary text,
     publication_year smallint,
     category_id bigint,
     status text DEFAULT 'uploaded'::text NOT NULL,

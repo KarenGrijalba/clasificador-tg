@@ -17,7 +17,6 @@ __pycache__/
 !.env.example
 
 # Archivos generados y datos locales
-storage/
 *.log
 
 # Archivos de migraciones y scripts

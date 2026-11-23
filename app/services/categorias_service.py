@@ -4,7 +4,6 @@ import psycopg
 
 from app.database.repositories.categoria_repository import (
     actualizar_categoria,
-    asignar_categorias_a_documentos,
     cambiar_estado_categoria,
     crear_categoria,
     eliminar_categoria,
@@ -18,22 +17,6 @@ from app.services.errores_categoria import (
     CategoriaInactivaError,
     CategoriaNoEncontradaError,
 )
-
-_MAPA_EXPERIMENTO_21 = {
-    "Software e ingeniería de software": "Software e ingeniería de software",
-    "Computación aplicada": "Computación aplicada",
-    "Inteligencia artificial": "Inteligencia artificial",
-    "Interacción humano-computador (HCI)":
-        "Interacción humano-computador (HCI) y tecnologías IoT",
-    "Hardware e Internet de las cosas (IoT)":
-        "Interacción humano-computador (HCI) y tecnologías IoT",
-    "Sistemas y redes": "Sistemas, redes y ciberseguridad",
-    "Seguridad y privacidad": "Sistemas, redes y ciberseguridad",
-    "Computación teórica y algoritmos":
-        "Procesamiento y administración de datos",
-    "Datos y bases de datos": "Procesamiento y administración de datos",
-}
-
 
 def crear_categoria_service(nombre, descripcion):
     try:
@@ -91,22 +74,6 @@ def obtener_categorias_activas_para_clasificacion():
         for categoria in listar_categorias_activas()
     ]
 
-
-def asignar_categorias_experimento_21_service(etiquetas_por_codigo):
-    etiquetas_desconocidas = (
-        set(etiquetas_por_codigo.values()) - set(_MAPA_EXPERIMENTO_21)
-    )
-    if etiquetas_desconocidas:
-        raise ValueError(
-            "Etiquetas desconocidas en el CSV: "
-            + ", ".join(sorted(etiquetas_desconocidas))
-        )
-
-    asignaciones = {
-        codigo: _MAPA_EXPERIMENTO_21[etiqueta]
-        for codigo, etiqueta in etiquetas_por_codigo.items()
-    }
-    return asignar_categorias_a_documentos(asignaciones)
 
 
 def actualizar_categoria_service(category_id, cambios):

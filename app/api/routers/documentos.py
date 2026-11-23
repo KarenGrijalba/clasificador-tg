@@ -1,8 +1,9 @@
 """Endpoints HTTP para carga y reprocesamiento de documentos."""
 
 from urllib.parse import quote
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from fastapi import Query, Response
 
 from app.api.deps import (
@@ -15,15 +16,23 @@ from app.models.documento import (
     ActualizarDocumentoRequest,
     BuscarDocumentosResponse,
     CargaDocumentosResponse,
+    CargaDocumentosInicioResponse,
     DocumentoEstadoResponse,
     DocumentoResponse,
+    EstadoProcesamientoDocumentoResponse,
     EliminarDocumentoResponse,
     InicioResponse,
+    PrediccionDocumentoResponse,
     ReprocesamientoResponse,
 )
 from app.services.document_processing_service import (
+    procesar_documentos_registrados,
     procesar_lote_documentos,
+    registrar_lote_documentos,
     reprocesar_documento_service,
+)
+from app.database.repositories.documento_repository import (
+    obtener_estados_procesamiento_documentos,
 )
 from app.services.documentos_service import (
     asignar_categoria_documento_service,
@@ -35,11 +44,13 @@ from app.services.documentos_service import (
     obtener_documento_service,
     obtener_pdf_service,
     listar_documentos_admin_service,
+    obtener_prediccion_documento_service,
     reactivar_documento_service,
 )
 from app.services.errores_documento import (
     DocumentoInactivoError,
     DocumentoNoEncontradoError,
+    PrediccionNoEncontradaError,
 )
 from app.services.errores_categoria import (
     CategoriaInactivaError,
@@ -76,6 +87,52 @@ async def cargar_documento(
             yield documento.filename or "", await documento.read()
 
     return await procesar_lote_documentos(leer_archivos())
+
+
+@router.post(
+    "/documentos/cargas",
+    response_model=CargaDocumentosInicioResponse,
+    dependencies=[Depends(administrador_requerido)],
+)
+async def iniciar_carga_documentos(
+    background_tasks: BackgroundTasks,
+    documentos: list[UploadFile] = File(..., alias="archivo"),
+):
+    if not documentos:
+        raise HTTPException(
+            status_code=400,
+            detail="Debes enviar al menos un archivo PDF",
+        )
+
+    archivos = [
+        (documento.filename or "", await documento.read())
+        for documento in documentos
+    ]
+    resultados, documentos_registrados = registrar_lote_documentos(archivos)
+    if documentos_registrados:
+        background_tasks.add_task(
+            procesar_documentos_registrados,
+            [codigo for codigo, _, _ in documentos_registrados],
+        )
+
+    return {
+        "mensaje": "Carga recibida; procesamiento iniciado.",
+        "total": len(resultados),
+        "aceptados": len(documentos_registrados),
+        "fallidos": len(resultados) - len(documentos_registrados),
+        "resultados": resultados,
+    }
+
+
+@router.get(
+    "/admin/documentos/estado-procesamiento",
+    response_model=list[EstadoProcesamientoDocumentoResponse],
+    dependencies=[Depends(administrador_requerido)],
+)
+def consultar_estados_procesamiento(
+    codigos: list[str] = Query(min_length=1, max_length=100),
+):
+    return obtener_estados_procesamiento_documentos(codigos)
 
 
 @router.get(
@@ -119,6 +176,8 @@ def consultar_documentos(
 )
 def consultar_todos_los_documentos_admin(
     categoria_id: int | None = Query(default=None, ge=1),
+    activo: bool | None = Query(default=None),
+    orden: Literal["codigo", "fecha_carga"] = Query(default="codigo"),
     pagina: int = Query(default=1, ge=1),
     por_pagina: int = Query(default=20, ge=1, le=100),
 ):
@@ -127,6 +186,8 @@ def consultar_todos_los_documentos_admin(
             pagina,
             por_pagina,
             categoria_id,
+            activo,
+            orden == "fecha_carga",
         )
     except CategoriaNoEncontradaError as error:
         raise HTTPException(
@@ -179,6 +240,26 @@ def consultar_documento(
         raise HTTPException(
             status_code=404,
             detail=f"No existe un documento activo con código {codigo}",
+        ) from error
+
+
+@router.get(
+    "/admin/documentos/{codigo}/prediccion",
+    response_model=PrediccionDocumentoResponse,
+    dependencies=[Depends(administrador_requerido)],
+)
+def consultar_prediccion_documento(codigo: str):
+    try:
+        return obtener_prediccion_documento_service(codigo)
+    except DocumentoNoEncontradoError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No existe un documento con código {codigo}.",
+        ) from error
+    except PrediccionNoEncontradaError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=f"El documento {codigo} aún no tiene una predicción.",
         ) from error
 
 

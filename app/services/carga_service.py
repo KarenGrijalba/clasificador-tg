@@ -69,15 +69,23 @@ def obtener_paginas(contenido):
     documento.close()
     return paginas
 
-def actualizar_metadata_documento(id_documento, titulo_tg, autores, anio, palabras_clave=None):
+def actualizar_metadata_documento(
+    id_documento,
+    titulo_tg,
+    autores,
+    anio,
+    palabras_clave=None,
+):
     fecha_actualizacion = datetime.now().isoformat(timespec="seconds")
     actualizar_metadatos_documento(
-        id_documento,
-        titulo_tg,
-        autores,
-        anio,
-        palabras_clave or [],
-        fecha_actualizacion
+        code=id_documento,
+        title=titulo_tg,
+        summary=None,
+        authors=autores,
+        year=anio,
+        keywords=palabras_clave or [],
+        updated_at=fecha_actualizacion,
+        preservar_resumen=True,
     )
 
 

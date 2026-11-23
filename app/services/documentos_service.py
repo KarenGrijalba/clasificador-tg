@@ -13,6 +13,9 @@ from app.database.repositories.documento_repository import (
     obtener_documento_activo,
     obtener_pdf_documento,
 )
+from app.database.repositories.document_classification_repository import (
+    obtener_prediccion_documento,
+)
 from app.services.categorias_service import (
     obtener_categoria_activa_service,
     obtener_categoria_service,
@@ -25,6 +28,7 @@ from app.services.errores_categoria import (
 from app.services.errores_documento import (
     DocumentoInactivoError,
     DocumentoNoEncontradoError,
+    PrediccionNoEncontradaError,
 )
 from app.services.representacion_service import actualizar_representacion
 
@@ -36,6 +40,9 @@ def _agregar_url_pdf(documento, rol="consultor"):
     categoria_predicha_nombre = documento["categoria_predicha_nombre"]
     resultado = {
         **documento,
+        "categoria_es_predicha": (
+            categoria_real_id is None and categoria_predicha_id is not None
+        ),
         "pdf_url": (
             f"/documentos/{documento['codigo']}/pdf"
             if documento["activo"]
@@ -127,13 +134,21 @@ def buscar_documentos_service(
     }
 
 
-def listar_documentos_admin_service(pagina, por_pagina, categoria_id=None):
+def listar_documentos_admin_service(
+    pagina,
+    por_pagina,
+    categoria_id=None,
+    activo=None,
+    ordenar_por_fecha=False,
+):
     if categoria_id is not None:
         obtener_categoria_service(categoria_id)
     total, documentos = listar_documentos_admin(
         por_pagina,
         (pagina - 1) * por_pagina,
         categoria_id,
+        activo,
+        ordenar_por_fecha,
     )
     return {
         "total": total,
@@ -182,6 +197,21 @@ def obtener_documento_service(codigo, rol="consultor"):
     return _agregar_url_pdf(documento, rol)
 
 
+def obtener_prediccion_documento_service(codigo):
+    documento_encontrado, prediccion = obtener_prediccion_documento(codigo)
+    if not documento_encontrado:
+        raise DocumentoNoEncontradoError(codigo)
+    if prediccion is None:
+        raise PrediccionNoEncontradaError(codigo)
+    return {
+        "codigo": codigo,
+        **prediccion,
+        "sugerencia_revision": (
+            prediccion["confianza"] < prediccion["umbral_revision"]
+        ),
+    }
+
+
 def asignar_categoria_documento_service(codigo, categoria_id):
     estado, documento = asignar_categoria_documento(codigo, categoria_id)
     if estado == "documento_no_encontrado":
@@ -220,6 +250,7 @@ def actualizar_documento_service(codigo, cambios):
     actualizar_metadatos_documento(
         codigo,
         cambios.get("titulo", documento["titulo"]),
+        cambios.get("resumen", documento["resumen"]),
         autores or [],
         cambios.get("anio_publicacion", documento["anio_publicacion"]),
         palabras_clave or [],
