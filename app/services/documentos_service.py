@@ -30,9 +30,6 @@ from app.services.errores_documento import (
     DocumentoNoEncontradoError,
     PrediccionNoEncontradaError,
 )
-from app.services.representacion_service import actualizar_representacion
-
-
 def _agregar_url_pdf(documento, rol="consultor"):
     categoria_real_id = documento["categoria_id"]
     categoria_real_nombre = documento["categoria_nombre"]
@@ -78,35 +75,7 @@ def _agregar_url_pdf(documento, rol="consultor"):
     return resultado
 
 
-def _actualizar_representacion_activa():
-    try:
-        resultado = actualizar_representacion()
-    except Exception as error:
-        return {
-            "representacion_actualizada": False,
-            "advertencia": str(error),
-        }
 
-    if resultado.get("exito"):
-        if not resultado.get("representacion_activa", True):
-            return {
-                "representacion_actualizada": False,
-                "advertencia": resultado.get(
-                    "mensaje",
-                    "No hay una representación activa para el corpus.",
-                ),
-            }
-        return {
-            "representacion_actualizada": True,
-            "advertencia": None,
-        }
-    return {
-        "representacion_actualizada": False,
-        "advertencia": resultado.get(
-            "mensaje",
-            "No se pudo actualizar la representación del corpus.",
-        ),
-    }
 
 
 def buscar_documentos_service(
@@ -263,8 +232,6 @@ def inactivar_documento_service(codigo):
     estado = cambiar_estado_activo(codigo, False)
     if estado is None:
         raise DocumentoNoEncontradoError(codigo)
-    if estado["cambio"]:
-        estado.update(_actualizar_representacion_activa())
     return estado
 
 
@@ -279,15 +246,10 @@ def reactivar_documento_service(codigo, reprocesar=False):
             **estado,
             "reprocesamiento": resultado,
         }
-    if estado["cambio"]:
-        estado.update(_actualizar_representacion_activa())
     return estado
 
 
 def eliminar_documento_service(codigo):
     if not eliminar_documento(codigo):
         raise DocumentoNoEncontradoError(codigo)
-    return {
-        "codigo": codigo,
-        **_actualizar_representacion_activa(),
-    }
+    return {"codigo": codigo}

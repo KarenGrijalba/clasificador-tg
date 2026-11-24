@@ -29,7 +29,6 @@ class CargaDocumentosResponse(BaseModel):
     total: int
     exitosos: int
     fallidos: int
-    representacion: dict[str, Any] | None
     resultados: list[DocumentoCargaResultado]
 
 
@@ -64,7 +63,6 @@ class ReprocesamientoResponse(BaseModel):
     exito: bool
     palabras_clave: list[str] | None = None
     clasificacion: dict[str, Any] | None = None
-    representacion: dict[str, Any] | None = None
     etapa_fallida: str | None = None
     datos_parciales_guardados: bool | None = None
     error: str | None = None
@@ -134,13 +132,8 @@ class DocumentoEstadoResponse(BaseModel):
     activo: bool
     cambio: bool
     mensaje: str
-    representacion_actualizada: bool | None = None
-    advertencia: str | None = None
     reprocesamiento: dict[str, Any] | None = None
 
 
 class EliminarDocumentoResponse(BaseModel):
     codigo: str
-    mensaje: str
-    representacion_actualizada: bool
-    advertencia: str | None = None

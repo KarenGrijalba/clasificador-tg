@@ -327,9 +327,6 @@ def eliminar_documento(code):
 			return False
 		document_id = document[0]
 		connection.execute(
-			"UPDATE representation_runs SET is_active = false WHERE is_active"
-		)
-		connection.execute(
 			"DELETE FROM document_classifications WHERE document_id = %s",
 			(document_id,),
 		)
@@ -342,15 +339,7 @@ def eliminar_documento(code):
 		]
 
 		connection.execute(
-			"DELETE FROM representation_documents WHERE document_id = %s",
-			(document_id,),
-		)
-		connection.execute(
 			"DELETE FROM document_authors WHERE document_id = %s",
-			(document_id,),
-		)
-		connection.execute(
-			"DELETE FROM document_tokens WHERE document_id = %s",
 			(document_id,),
 		)
 		connection.execute(
@@ -415,7 +404,13 @@ def actualizar_metadatos_documento(
 			"""
 			UPDATE documents
 			SET title = %s,
-				summary = CASE WHEN %s THEN summary ELSE %s END,
+				summary = CASE
+					WHEN %s THEN COALESCE(
+						NULLIF(btrim(summary), ''),
+						NULLIF(btrim(%s), '')
+					)
+					ELSE COALESCE(NULLIF(btrim(%s), ''), summary)
+				END,
 				publication_year = %s,
 				keywords = %s, updated_at = %s
 			WHERE code = %s AND is_active
@@ -424,6 +419,7 @@ def actualizar_metadatos_documento(
 			(
 				title,
 				preservar_resumen,
+				summary,
 				summary,
 				year,
 				keywords,

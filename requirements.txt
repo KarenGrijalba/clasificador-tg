@@ -6,14 +6,8 @@ python-multipart==0.0.30
 # Lectura de documentos PDF
 pymupdf==1.27.2.3
 
-# Procesamiento de lenguaje natural en español
-spacy==3.8.13
-es-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl
-nltk==3.9.4
-
 # Vectorización y matrices dispersas
 scikit-learn==1.9.0
-scipy==1.17.1
 
 # Conexión con PostgreSQL
 psycopg[binary]==3.3.6

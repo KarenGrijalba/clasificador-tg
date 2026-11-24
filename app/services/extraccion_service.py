@@ -1,6 +1,7 @@
 # Extracción de texto y metadatos desde archivos PDF.
 
 import re
+import unicodedata
 
 import fitz
 
@@ -22,6 +23,7 @@ def extraer_texto_pdf(contenido_pdf: bytes) -> dict:
 
             metadatos = extraer_metadatos(documento[0].get_text())
             palabras_clave = extraer_palabras_clave(documento)
+            resumen = extraer_resumen(documento)
 
         return {
             "exito": True,
@@ -31,6 +33,7 @@ def extraer_texto_pdf(contenido_pdf: bytes) -> dict:
             "autores": metadatos["autores"],
             "anio": metadatos["anio"],
             "palabras_clave": palabras_clave,
+            "resumen": resumen,
         }
     except Exception as error:
         return {"exito": False, "error": str(error)}
@@ -63,7 +66,10 @@ def extraer_palabras_clave(documento) -> list[str]:
         re.IGNORECASE,
     )
 
-    for indice, linea in enumerate(lineas[indice_resumen + 1:], start=indice_resumen + 1):
+    for indice, linea in enumerate(
+        lineas[indice_resumen + 1:],
+        start=indice_resumen + 1,
+    ):
         coincidencia = patron_etiqueta.match(linea)
         if coincidencia is None:
             continue
@@ -90,6 +96,97 @@ def extraer_palabras_clave(documento) -> list[str]:
         return _separar_palabras_clave(" ".join(lineas_keywords))
 
     return []
+
+
+_ENCABEZADO_RESUMEN = re.compile(
+        r"^\s*(?:resumen(?:\s+ejecutivo)?|abstract|synthesis)"
+        r"(?:\s*[:\-]\s*.*)?\s*$",
+        re.IGNORECASE,
+)
+_FIN_RESUMEN = re.compile(
+    r"^\s*(?:"
+    r"palabras?\s+claves?|keywords?|introducci[oó]n|introduction|chapter|abstract|"
+    r"objetivos?(?:\s+generales?)?|objetivo\s+general|"
+    r"metodolog[ií]a|marco\s+te[oó]rico|antecedentes?|"
+    r"justificaci[oó]n|estado\s+del\s+arte|revisi[oó]n\s+de\s+literatura|"
+    r"[ií]ndice(?:\s+general)?|tabla\s+de\s+contenido|"
+    r"planteamiento\s+del\s+problema|descripci[oó]n\s+del\s+problema"
+    r")(?:\s*[:\-].*)?\s*$",
+    re.IGNORECASE,
+)
+_ENCABEZADO_NUMERADO = re.compile(
+    r"^\s*\d+(?:[.)]|\.\d+)*\s+[A-ZÁÉÍÓÚÜÑ]",
+    re.IGNORECASE,
+)
+
+
+def _normalizar_linea_resumen(linea: str) -> str:
+    linea = corregir_acentos_latex(linea)
+    linea = unicodedata.normalize("NFKC", linea)
+    return re.sub(r"\s+", " ", linea).strip()
+
+
+def _normalizar_resumen(texto: str) -> str:
+    texto = texto.replace("\x00", "")
+    texto = texto.replace("ﬁ", "fi").replace("ﬂ", "fl")
+    texto = texto.replace("ﬀ", "ff").replace("ﬃ", "ffi").replace("ﬄ", "ffl")
+    texto = corregir_acentos_latex(texto)
+    texto = unicodedata.normalize("NFKC", texto)
+    texto = re.sub(r"(?<=\w)-\s+(?=\w)", "", texto)
+    texto = re.sub(r"\n+", " ", texto)
+    texto = re.sub(r"\s+", " ", texto)
+    return texto.strip()
+
+
+def extraer_resumen(documento) -> str | None:
+    """Extrae el resumen entre su encabezado y la siguiente sección académica."""
+    if isinstance(documento, str):
+        lineas = documento.splitlines()
+    else:
+        lineas = []
+        for numero_pagina in range(min(15, len(documento))):
+            lineas.extend(documento[numero_pagina].get_text().splitlines())
+
+    indice_encabezado = None
+    contenido_inline = ""
+    for indice, linea in enumerate(lineas):
+        linea_normalizada = _normalizar_linea_resumen(linea)
+        coincidencia = re.match(
+            r"^\s*(?:resumen(?:\s+ejecutivo)?|abstract|synthesis)"
+            r"\s*[:\-]?\s*(.*?)\s*$",
+            linea_normalizada,
+            re.IGNORECASE,
+        )
+        if coincidencia is None:
+            continue
+        if re.fullmatch(
+            r"\s*(?:resumen(?:\s+ejecutivo)?|abstract|synthesis)"
+            r"\s*[:\-]?\s*",
+            linea_normalizada,
+            re.IGNORECASE,
+        ):
+            indice_encabezado = indice
+            break
+        contenido_inline = coincidencia.group(1).strip()
+        indice_encabezado = indice
+        break
+
+    if indice_encabezado is None:
+        return None
+
+    fragmentos = [contenido_inline] if contenido_inline else []
+    for linea in lineas[indice_encabezado + 1:]:
+        linea_normalizada = _normalizar_linea_resumen(linea)
+        if not linea_normalizada:
+            continue
+        if _FIN_RESUMEN.match(linea_normalizada):
+            break
+        if _ENCABEZADO_NUMERADO.match(linea_normalizada):
+            break
+        fragmentos.append(linea_normalizada)
+
+    resumen = _normalizar_resumen("\n".join(fragmentos))
+    return resumen or None
 
 
 def _separar_palabras_clave(texto: str) -> list[str]:

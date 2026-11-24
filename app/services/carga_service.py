@@ -75,12 +75,13 @@ def actualizar_metadata_documento(
     autores,
     anio,
     palabras_clave=None,
+    resumen=None,
 ):
     fecha_actualizacion = datetime.now().isoformat(timespec="seconds")
     actualizar_metadatos_documento(
         code=id_documento,
         title=titulo_tg,
-        summary=None,
+        summary=resumen,
         authors=autores,
         year=anio,
         keywords=palabras_clave or [],

@@ -17,7 +17,8 @@ def guardar_resultado_extraccion(id_documento, resultado_extraccion):
         titulo_tg=resultado_extraccion["titulo_tg"],
         autores=resultado_extraccion["autores"],
         anio=resultado_extraccion["anio"],
-        palabras_clave=resultado_extraccion["palabras_clave"]
+        palabras_clave=resultado_extraccion["palabras_clave"],
+        resumen=resultado_extraccion.get("resumen"),
     )
 
 

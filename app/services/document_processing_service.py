@@ -17,8 +17,6 @@ from app.services.errores_documento import (
 )
 from app.services.extraccion_service import extraer_texto_pdf
 from app.services.clasificacion_service import clasificar_y_guardar_documento
-from app.services.preprocesamiento_service import procesar_texto, guardar_pln
-from app.services.representacion_service import actualizar_representacion
 from app.services.texto_service import guardar_resultado_extraccion
 from app.services.validacion_service import validar_integridad_pdf
 
@@ -59,21 +57,10 @@ def procesar_etapas_documento(id_documento, contenido_pdf):
             resultado_extraccion["texto_limpio"],
         )
 
-        etapa = "preprocesamiento"
         actualizar_estado_documento(
             id_documento,
-            estado="procesando",
-            etapa=etapa,
-        )
-        resultado_pln = procesar_texto(
-            id_documento,
-            resultado_extraccion["texto_limpio"]
-        )
-        guardar_pln(resultado_pln)
-        actualizar_estado_documento(
-            id_documento,
-            estado="preprocesado",
-            etapa="representacion"
+            estado="procesado",
+            etapa="completo",
         )
 
         return {
@@ -94,21 +81,6 @@ def procesar_etapas_documento(id_documento, contenido_pdf):
             "etapa_fallida": etapa,
             "datos_parciales_guardados": True
         }
-
-
-def reconstruir_representacion(codigos_documento):
-    resultado = actualizar_representacion()
-    if not resultado.get("exito"):
-        raise RuntimeError(
-            resultado.get("mensaje", "No se pudo generar la representación del corpus")
-        )
-    for codigo in codigos_documento:
-        actualizar_estado_documento(
-            codigo,
-            estado="procesado",
-            etapa="completo"
-        )
-    return resultado
 
 
 def _registrar_documento_para_procesamiento(nombre, contenido):
@@ -149,7 +121,6 @@ def _registrar_documento_para_procesamiento(nombre, contenido):
 
 
 def _procesar_documentos_registrados(documentos, resultados):
-    documentos_para_vectorizar = []
     for (id_documento, _nombre, contenido), resultado in zip(
         documentos,
         resultados,
@@ -167,28 +138,8 @@ def _procesar_documentos_registrados(documentos, resultados):
         resultado["clasificacion"] = resultado_procesamiento.get(
             "clasificacion"
         )
-        documentos_para_vectorizar.append((id_documento, resultado))
-
-    resultado_representacion = None
-    if documentos_para_vectorizar:
-        try:
-            resultado_representacion = reconstruir_representacion(
-                [id_documento for id_documento, _ in documentos_para_vectorizar]
-            )
-            for _, resultado in documentos_para_vectorizar:
-                resultado["exito"] = True
-        except Exception as error:
-            for id_documento, resultado in documentos_para_vectorizar:
-                actualizar_estado_documento(
-                    id_documento,
-                    estado="error",
-                    etapa="representacion",
-                    error=str(error),
-                )
-                resultado["error"] = str(error)
-                resultado["etapa_fallida"] = "representacion"
-                resultado["datos_parciales_guardados"] = True
-    return resultado_representacion
+        resultado["exito"] = True
+    return None
 
 
 def registrar_lote_documentos(archivos):
@@ -241,7 +192,7 @@ async def procesar_lote_documentos(
         for resultado in resultados
         if resultado.get("id_documento")
     ]
-    resultado_representacion = _procesar_documentos_registrados(
+    _procesar_documentos_registrados(
         documentos_registrados,
         resultados_registrados,
     )
@@ -251,7 +202,6 @@ async def procesar_lote_documentos(
         "total": len(resultados),
         "exitosos": sum(1 for resultado in resultados if resultado["exito"]),
         "fallidos": sum(1 for resultado in resultados if not resultado["exito"]),
-        "representacion": resultado_representacion,
         "resultados": resultados,
     }
 
@@ -273,25 +223,6 @@ def reprocesar_documento_service(codigo):
             **resultado,
         }
 
-    try:
-        representacion = reconstruir_representacion([codigo])
-    except Exception as error:
-        actualizar_estado_documento(
-            codigo,
-            estado="error",
-            etapa="representacion",
-            error=str(error),
-        )
-        return {
-            "mensaje": "El documento se reprocesó, pero falló la representación",
-            "id_documento": codigo,
-            "archivo": nombre_original,
-            "exito": False,
-            "etapa_fallida": "representacion",
-            "datos_parciales_guardados": True,
-            "error": str(error),
-        }
-
     return {
         "mensaje": "Documento reprocesado correctamente",
         "id_documento": codigo,
@@ -299,6 +230,5 @@ def reprocesar_documento_service(codigo):
         "exito": True,
         "palabras_clave": resultado["palabras_clave"],
         "clasificacion": resultado.get("clasificacion"),
-        "representacion": representacion,
     }
 
