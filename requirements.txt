@@ -14,11 +14,3 @@ psycopg[binary]==3.3.6
 email-validator==2.2.0
 PyJWT==2.10.1
 
-# Métricas opcionales de coherencia de temas (NMF/LDA)
-gensim==4.3.2
-
-# ETL y análisis exploratorio
-pandas==2.3.3
-matplotlib==3.10.7
-seaborn==0.13.2
-ipykernel==7.1.0
