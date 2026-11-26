@@ -4,7 +4,7 @@ import hashlib
 import fitz
 import psycopg
 
-from datetime import datetime
+from datetime import datetime, timezone
 from app.database.repositories.documento_repository import (
     actualizar_estado_documento_db,
     actualizar_metadatos_documento,
@@ -27,7 +27,7 @@ def guardar_pdf(doc_id, nombre_original, contenido):
         )
 
     paginas = obtener_paginas(contenido)
-    fecha = datetime.now().isoformat(timespec="seconds")
+    fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
     documento = {
         "id_documento": doc_id,
         "nombre_original": nombre_original,
@@ -77,7 +77,7 @@ def actualizar_metadata_documento(
     palabras_clave=None,
     resumen=None,
 ):
-    fecha_actualizacion = datetime.now().isoformat(timespec="seconds")
+    fecha_actualizacion = datetime.now(timezone.utc).isoformat(timespec="seconds")
     actualizar_metadatos_documento(
         code=id_documento,
         title=titulo_tg,
@@ -92,7 +92,7 @@ def actualizar_metadata_documento(
 
 def actualizar_estado_documento(id_documento, estado, etapa=None, error=None):
     """Actualiza el estado del procesamiento en PostgreSQL."""
-    fecha_actualizacion = datetime.now().isoformat(timespec="seconds")
+    fecha_actualizacion = datetime.now(timezone.utc).isoformat(timespec="seconds")
     actualizar_estado_documento_db(
         id_documento,
         estado,

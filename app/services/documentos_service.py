@@ -1,6 +1,6 @@
 """Operaciones de negocio para consultar y administrar documentos."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.database.repositories.documento_repository import (
     asignar_categoria_documento,
@@ -223,7 +223,7 @@ def actualizar_documento_service(codigo, cambios):
         autores or [],
         cambios.get("anio_publicacion", documento["anio_publicacion"]),
         palabras_clave or [],
-        datetime.now().isoformat(timespec="seconds"),
+        datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
     return obtener_documento_service(codigo, "administrador")
 

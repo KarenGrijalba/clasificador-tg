@@ -104,18 +104,43 @@ _ENCABEZADO_RESUMEN = re.compile(
         re.IGNORECASE,
 )
 _FIN_RESUMEN = re.compile(
-    r"^\s*(?:"
-    r"palabras?\s+claves?|keywords?|introducci[oó]n|introduction|chapter|abstract|"
+    r"^\s*(?:(?:\d+(?:[.)]|\.\d+)*)\s+)?(?:"
+    r"palabras?\s+claves?|keywords?|introducci[oó]n(?:\.)?|introduction(?:\.)?|chapter(?:\.)?|abstract(?:\.)?|"
+    r"cap[ií]tulo(?:\s+\d+(?:[.-].*)?)?|"
     r"objetivos?(?:\s+generales?)?|objetivo\s+general|"
     r"metodolog[ií]a|marco\s+te[oó]rico|antecedentes?|"
     r"justificaci[oó]n|estado\s+del\s+arte|revisi[oó]n\s+de\s+literatura|"
-    r"[ií]ndice(?:\s+general)?|tabla\s+de\s+contenido|"
+    r"[ií]ndice(?:\s+(?:general|de\s+figuras|de\s+tablas))?|tabla\s+de\s+contenido|"
     r"planteamiento\s+del\s+problema|descripci[oó]n\s+del\s+problema"
     r")(?:\s*[:\-].*)?\s*$",
     re.IGNORECASE,
 )
 _ENCABEZADO_NUMERADO = re.compile(
-    r"^\s*\d+(?:[.)]|\.\d+)*\s+[A-ZÁÉÍÓÚÜÑ]",
+    r"^\s*(?:\d+\s+)?\d+(?:[.)]|\.\d+)*\s+[A-ZÁÉÍÓÚÜÑ]",
+    re.IGNORECASE,
+)
+_NUMERO_DE_PAGINA = re.compile(
+    r"^\s*(?:\d+|[ivxlcdm]+)\s*$",
+    re.IGNORECASE,
+)
+_LINEA_TABULAR_RESUMEN = re.compile(
+    r".*(?:\.{2,}|…|\s+[-–—]\s*\d+\s*$)",
+    re.IGNORECASE,
+)
+_ENCABEZADO_TABLA_CONTENIDO = re.compile(
+    r"^\s*(?:tabla\s+de\s+contenido|tabla\s+de\s+contenidos|índice(?:\s+general)?)\s*$",
+    re.IGNORECASE,
+)
+_ENTRADA_TABLA_CONTENIDO = re.compile(
+    r"^\s*(?=.*(?:\.{2,}|…))(?:"
+    r"(?:\d+(?:[.)]\d*)*\s+)?"
+    r"(?:resumen|abstract|introducci[oó]n|marco\s+referencial|"
+    r"objetivos?|justificaci[oó]n|alcance|glosario|metodolog[ií]a)"
+    r").*$",
+    re.IGNORECASE,
+)
+_SUFIJO_PAGINA_SECCION = re.compile(
+    r"^(?P<texto>.+?)\s+(?P<pagina>\d+)\s+(?P<seccion>\d+[.)])(?:\s+.*)?$",
     re.IGNORECASE,
 )
 
@@ -147,45 +172,134 @@ def extraer_resumen(documento) -> str | None:
         for numero_pagina in range(min(15, len(documento))):
             lineas.extend(documento[numero_pagina].get_text().splitlines())
 
-    indice_encabezado = None
-    contenido_inline = ""
+    candidatos = {
+        "resumen": [],
+        "abstract": [],
+        "synthesis": [],
+    }
+    indice_tabla_contenido = next(
+        (
+            indice
+            for indice, linea in enumerate(lineas)
+            if _ENCABEZADO_TABLA_CONTENIDO.fullmatch(
+                _normalizar_linea_resumen(linea)
+            )
+        ),
+        None,
+    )
+
+    patrones_encabezado = {
+        "resumen": re.compile(
+            r"^\s*(?:\d+(?:[.)]|\.\d+)*\s+)?"
+            r"resumen(?:\s+ejecutivo)?\s*(?::|-|\.)?\s*(.*?)\s*$",
+            re.IGNORECASE,
+        ),
+        "abstract": re.compile(
+            r"^\s*(?:\d+(?:[.)]|\.\d+)*\s+)?"
+            r"abstract\s*(?::|-|\.)?\s*(.*?)\s*$",
+            re.IGNORECASE,
+        ),
+        "synthesis": re.compile(
+            r"^\s*(?:\d+(?:[.)]|\.\d+)*\s+)?"
+            r"synthesis\s*(?::|-|\.)?\s*(.*?)\s*$",
+            re.IGNORECASE,
+        ),
+    }
+
     for indice, linea in enumerate(lineas):
         linea_normalizada = _normalizar_linea_resumen(linea)
-        coincidencia = re.match(
-            r"^\s*(?:resumen(?:\s+ejecutivo)?|abstract|synthesis)"
-            r"\s*[:\-]?\s*(.*?)\s*$",
-            linea_normalizada,
-            re.IGNORECASE,
-        )
-        if coincidencia is None:
+        if not linea_normalizada:
             continue
-        if re.fullmatch(
-            r"\s*(?:resumen(?:\s+ejecutivo)?|abstract|synthesis)"
-            r"\s*[:\-]?\s*",
-            linea_normalizada,
-            re.IGNORECASE,
-        ):
-            indice_encabezado = indice
-            break
-        contenido_inline = coincidencia.group(1).strip()
-        indice_encabezado = indice
-        break
 
-    if indice_encabezado is None:
+        if _LINEA_TABULAR_RESUMEN.fullmatch(linea_normalizada):
+            continue
+        if _ENTRADA_TABLA_CONTENIDO.fullmatch(linea_normalizada):
+            continue
+        if (
+            indice_tabla_contenido is not None
+            and indice_tabla_contenido <= indice
+            and indice - indice_tabla_contenido <= 80
+            and re.search(r"\.\s*\d+\s*$", linea_normalizada)
+        ):
+            continue
+
+        for tipo, patron in patrones_encabezado.items():
+            coincidencia = patron.fullmatch(linea_normalizada)
+            if coincidencia is None:
+                continue
+
+            texto_inline = coincidencia.group(1).strip()
+            titulo = tipo
+
+            if texto_inline:
+                etiqueta = re.match(
+                    rf"^\s*(?:\d+(?:[.)]|\.\d+)*\s+)?"
+                    rf"{re.escape(titulo)}(?:\s+ejecutivo)?\s*[:\-\.]",
+                    linea_normalizada,
+                    re.IGNORECASE,
+                )
+                if etiqueta is None:
+                    continue
+                if _NUMERO_DE_PAGINA.fullmatch(texto_inline):
+                    continue
+            else:
+                siguiente_linea = ""
+                for linea_siguiente in lineas[indice + 1:]:
+                    siguiente_normalizada = _normalizar_linea_resumen(linea_siguiente)
+                    if siguiente_normalizada:
+                        siguiente_linea = siguiente_normalizada
+                        break
+
+                if (
+                    not siguiente_linea
+                    or len(siguiente_linea) < 30
+                    or _NUMERO_DE_PAGINA.fullmatch(siguiente_linea)
+                    or _LINEA_TABULAR_RESUMEN.fullmatch(siguiente_linea)
+                    or _ENCABEZADO_NUMERADO.match(siguiente_linea)
+                ):
+                    continue
+
+            candidatos[tipo].append((indice, texto_inline))
+            break
+
+    encabezado = None
+    contenido_inline = ""
+    for tipo in ("resumen", "abstract", "synthesis"):
+        if candidatos[tipo]:
+            encabezado = candidatos[tipo][0]
+            break
+
+    if encabezado is None:
         return None
+
+    indice_encabezado, contenido_inline = encabezado
 
     fragmentos = [contenido_inline] if contenido_inline else []
     for linea in lineas[indice_encabezado + 1:]:
         linea_normalizada = _normalizar_linea_resumen(linea)
         if not linea_normalizada:
             continue
+        sufijo_seccion = _SUFIJO_PAGINA_SECCION.match(linea_normalizada)
+        if sufijo_seccion is not None:
+            texto_anterior = sufijo_seccion.group("texto").strip()
+            if texto_anterior:
+                fragmentos.append(texto_anterior)
+            break
         if _FIN_RESUMEN.match(linea_normalizada):
             break
         if _ENCABEZADO_NUMERADO.match(linea_normalizada):
             break
+        if _NUMERO_DE_PAGINA.fullmatch(linea_normalizada):
+            continue
         fragmentos.append(linea_normalizada)
 
     resumen = _normalizar_resumen("\n".join(fragmentos))
+    resumen = re.sub(
+        r"\s+(?:\d+|[ivxlcdm]+)\s*$",
+        "",
+        resumen,
+        flags=re.IGNORECASE,
+    )
     return resumen or None
 
 

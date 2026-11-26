@@ -9,7 +9,8 @@ _CAMPOS_CATEGORIA = """
 	 FROM public.documents AS d
 	 LEFT JOIN public.document_classifications AS dc
 	   ON dc.document_id = d.id
-	 WHERE COALESCE(d.category_id, dc.predicted_category_id)
+	 WHERE d.is_active
+	   AND COALESCE(d.category_id, dc.predicted_category_id)
 	   = public.categories.id) AS cantidad_documentos
 """
 
