@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 PalabraClave = Annotated[str, Field(min_length=1, max_length=100)]
@@ -11,7 +11,7 @@ PalabraClave = Annotated[str, Field(min_length=1, max_length=100)]
 class ChatbotConsultaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    consulta: str = Field(min_length=1, max_length=1000)
+    consulta: str = Field(max_length=1000)
     categoria: str | None = Field(default=None, min_length=1, max_length=150)
     anio: int | None = Field(default=None, ge=0, le=32767)
     palabras_clave: list[PalabraClave] = Field(
@@ -34,6 +34,19 @@ class ChatbotConsultaRequest(BaseModel):
                 for palabra in value
             ]
         return value
+
+    @model_validator(mode="after")
+    def validar_consulta_o_filtros(self) -> "ChatbotConsultaRequest":
+        tiene_filtro = (
+            self.categoria is not None
+            or self.anio is not None
+            or bool(self.palabras_clave)
+        )
+        if not self.consulta and not tiene_filtro:
+            raise ValueError(
+                "La consulta no puede estar vacía si no se proporciona un filtro."
+            )
+        return self
 
 
 class ChatbotTrabajoResponse(BaseModel):

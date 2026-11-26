@@ -13,10 +13,14 @@ def buscar_trabajos_chatbot(
     anio: int | None,
     limite: int,
 ) -> list[dict[str, Any]]:
-    if not consulta.strip():
+    if not consulta.strip() and not (
+        categoria is not None or anio is not None or palabras_clave
+    ):
         raise ValueError("La consulta del chatbot no puede estar vacía.")
     if not 1 <= limite <= 10:
         raise ValueError("El límite debe estar entre 1 y 10.")
+
+    permitir_solo_filtros = categoria is not None or anio is not None
 
     with get_connection() as connection:
         rows = connection.execute(
@@ -28,6 +32,7 @@ def buscar_trabajos_chatbot(
                         'spanish'::regconfig,
                         array_to_string(%s::text[], ' ')
                     ) AS consulta
+                    , %s::boolean AS permitir_solo_filtros
             ),
             filtrados AS NOT MATERIALIZED (
                 SELECT
@@ -71,6 +76,14 @@ def buscar_trabajos_chatbot(
                   )
             ),
             coincidencias AS (
+                SELECT filtrados.id, 0::real AS relevancia
+                FROM filtrados
+                CROSS JOIN terminos
+                WHERE terminos.consulta = ''::tsquery
+                  AND terminos.permitir_solo_filtros
+
+                UNION ALL
+
                 SELECT
                     filtrados.id,
                     ts_rank_cd(
@@ -79,7 +92,8 @@ def buscar_trabajos_chatbot(
                     ) AS relevancia
                 FROM filtrados
                 CROSS JOIN terminos
-                WHERE filtrados.contenido_busqueda @@ terminos.consulta
+                WHERE terminos.consulta <> ''::tsquery
+                  AND filtrados.contenido_busqueda @@ terminos.consulta
 
                 UNION ALL
 
@@ -93,10 +107,11 @@ def buscar_trabajos_chatbot(
                 CROSS JOIN terminos
                 CROSS JOIN LATERAL unnest(filtrados.palabras_clave)
                     AS palabra(texto)
-                WHERE to_tsvector(
-                    'spanish'::regconfig,
-                    palabra.texto
-                ) @@ terminos.consulta
+                WHERE terminos.consulta <> ''::tsquery
+                  AND to_tsvector(
+                      'spanish'::regconfig,
+                      palabra.texto
+                  ) @@ terminos.consulta
             ),
             mejores_coincidencias AS (
                 SELECT id, MAX(relevancia) AS relevancia
@@ -121,6 +136,7 @@ def buscar_trabajos_chatbot(
             (
                 consulta,
                 list(palabras_clave),
+                permitir_solo_filtros,
                 categoria,
                 categoria,
                 anio,
