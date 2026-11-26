@@ -60,16 +60,26 @@ def _preparar_consulta(request: ChatbotConsultaRequest) -> tuple[str, int | None
 
 def consultar_trabajos(request: ChatbotConsultaRequest) -> ChatbotConsultaResponse:
     consulta, anio = _preparar_consulta(request)
-    trabajos = buscar_trabajos_chatbot(
+    trabajos, total_resultados = buscar_trabajos_chatbot(
         consulta,
         request.palabras_clave,
         request.categoria,
         anio,
         request.limite,
+        request.pagina,
     )
     return ChatbotConsultaResponse(
         resultados=[
             ChatbotTrabajoResponse(**trabajo)
             for trabajo in trabajos
-        ]
+        ],
+        total_resultados=(
+            total_resultados if total_resultados <= 30 else None
+        ),
+        pagina=request.pagina,
+        hay_mas=(request.pagina + 1) * request.limite < total_resultados,
+        puede_mostrar_mas=(
+            request.pagina < 2
+            and (request.pagina + 1) * request.limite < total_resultados
+        ),
     )

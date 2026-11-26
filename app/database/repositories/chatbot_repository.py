@@ -12,13 +12,16 @@ def buscar_trabajos_chatbot(
     categoria: str | None,
     anio: int | None,
     limite: int,
-) -> list[dict[str, Any]]:
+    pagina: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
     if not consulta.strip() and not (
         categoria is not None or anio is not None or palabras_clave
     ):
         raise ValueError("La consulta del chatbot no puede estar vacía.")
     if not 1 <= limite <= 10:
         raise ValueError("El límite debe estar entre 1 y 10.")
+    if not 0 <= pagina <= 2:
+        raise ValueError("La página debe estar entre 0 y 2.")
 
     permitir_solo_filtros = categoria is not None or anio is not None
 
@@ -117,21 +120,44 @@ def buscar_trabajos_chatbot(
                 SELECT id, MAX(relevancia) AS relevancia
                 FROM coincidencias
                 GROUP BY id
+            ),
+            conteo AS (
+                SELECT COUNT(*) AS total
+                FROM mejores_coincidencias
+            ),
+            pagina AS (
+                SELECT
+                    filtrados.id,
+                    filtrados.code,
+                    filtrados.title,
+                    filtrados.categoria,
+                    filtrados.publication_year,
+                    ROW_NUMBER() OVER (
+                        ORDER BY
+                            mejores_coincidencias.relevancia DESC,
+                            filtrados.publication_year DESC NULLS LAST,
+                            filtrados.code ASC
+                    ) AS orden
+                FROM filtrados
+                JOIN mejores_coincidencias
+                  ON mejores_coincidencias.id = filtrados.id
+                ORDER BY
+                    mejores_coincidencias.relevancia DESC,
+                    filtrados.publication_year DESC NULLS LAST,
+                    filtrados.code ASC
+                LIMIT %s
+                OFFSET %s
             )
             SELECT
-                filtrados.id,
-                filtrados.code,
-                filtrados.title,
-                filtrados.categoria,
-                filtrados.publication_year
-            FROM filtrados
-            JOIN mejores_coincidencias
-              ON mejores_coincidencias.id = filtrados.id
-            ORDER BY
-                mejores_coincidencias.relevancia DESC,
-                filtrados.publication_year DESC NULLS LAST,
-                filtrados.code ASC
-            LIMIT %s
+                conteo.total,
+                pagina.id,
+                pagina.code,
+                pagina.title,
+                pagina.categoria,
+                pagina.publication_year
+            FROM conteo
+            LEFT JOIN pagina ON TRUE
+            ORDER BY pagina.orden
             """,
             (
                 consulta,
@@ -142,16 +168,20 @@ def buscar_trabajos_chatbot(
                 anio,
                 anio,
                 limite,
+                pagina * limite,
             ),
         ).fetchall()
 
-    return [
+    total_resultados = rows[0][0]
+    trabajos = [
         {
-            "id_documento": row[0],
-            "codigo": row[1],
-            "titulo": row[2],
-            "categoria": row[3],
-            "anio": row[4],
+            "id_documento": row[1],
+            "codigo": row[2],
+            "titulo": row[3],
+            "categoria": row[4],
+            "anio": row[5],
         }
         for row in rows
+        if row[1] is not None
     ]
+    return trabajos, total_resultados

@@ -19,6 +19,7 @@ class ChatbotConsultaRequest(BaseModel):
         max_length=10,
     )
     limite: int = Field(default=10, ge=1, le=10)
+    pagina: int = Field(default=0, ge=0, le=2)
 
     @field_validator("consulta", "categoria", mode="before")
     @classmethod
@@ -63,3 +64,7 @@ class ChatbotConsultaResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     resultados: list[ChatbotTrabajoResponse] = Field(max_length=10)
+    total_resultados: int | None = Field(default=None, ge=0)
+    pagina: int = Field(ge=0, le=2)
+    hay_mas: bool
+    puede_mostrar_mas: bool
