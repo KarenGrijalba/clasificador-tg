@@ -6,6 +6,19 @@ from typing import Any
 from app.database.db import get_connection
 
 
+def listar_nombres_categorias_activas() -> list[str]:
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT name
+            FROM public.categories
+            WHERE is_active
+            ORDER BY lower(name), id
+            """
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
 def buscar_trabajos_chatbot(
     consulta: str,
     palabras_clave: Sequence[str],

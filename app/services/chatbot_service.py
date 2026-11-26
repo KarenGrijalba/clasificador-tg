@@ -1,13 +1,92 @@
 """Lógica de consulta del chatbot basada en búsqueda textual."""
 
 import re
+import unicodedata
 
-from app.database.repositories.chatbot_repository import buscar_trabajos_chatbot
+from app.database.repositories.chatbot_repository import (
+    buscar_trabajos_chatbot,
+    listar_nombres_categorias_activas,
+)
 from app.models.chatbot import (
     ChatbotConsultaRequest,
     ChatbotConsultaResponse,
     ChatbotTrabajoResponse,
 )
+
+
+def _normalizar_token(texto: str) -> str:
+    descompuesto = unicodedata.normalize("NFKD", texto.casefold())
+    return "".join(
+        caracter
+        for caracter in descompuesto
+        if not unicodedata.combining(caracter)
+    )
+
+
+def _buscar_categoria_mencionada(
+    consulta: str,
+    categorias_activas: list[str],
+) -> tuple[str | None, str]:
+    tokens_consulta = [
+        (
+            _normalizar_token(coincidencia.group()),
+            coincidencia.start(),
+            coincidencia.end(),
+        )
+        for coincidencia in re.finditer(r"\w+", consulta, re.UNICODE)
+    ]
+    coincidencias: list[tuple[str, list[str], list[tuple[int, int]]]] = []
+
+    for categoria in categorias_activas:
+        tokens_categoria = [
+            _normalizar_token(coincidencia.group())
+            for coincidencia in re.finditer(r"\w+", categoria, re.UNICODE)
+        ]
+        if not tokens_categoria or len(tokens_categoria) > len(tokens_consulta):
+            continue
+
+        posiciones = [
+            inicio
+            for inicio in range(len(tokens_consulta) - len(tokens_categoria) + 1)
+            if [
+                token[0]
+                for token in tokens_consulta[
+                    inicio : inicio + len(tokens_categoria)
+                ]
+            ]
+            == tokens_categoria
+        ]
+        if posiciones:
+            spans = [
+                (
+                    tokens_consulta[inicio][1],
+                    tokens_consulta[inicio + len(tokens_categoria) - 1][2],
+                )
+                for inicio in posiciones
+            ]
+            coincidencias.append((categoria, tokens_categoria, spans))
+
+    if not coincidencias:
+        return None, consulta
+
+    longitud_maxima = max(len(tokens) for _, tokens, _ in coincidencias)
+    coincidencias_mas_especificas = [
+        coincidencia
+        for coincidencia in coincidencias
+        if len(coincidencia[1]) == longitud_maxima
+    ]
+    if len(coincidencias_mas_especificas) != 1:
+        return None, consulta
+
+    categoria, _, spans = coincidencias_mas_especificas[0]
+    consulta_sin_categoria = consulta
+    for inicio, fin in reversed(spans):
+        consulta_sin_categoria = (
+            consulta_sin_categoria[:inicio]
+            + " "
+            + consulta_sin_categoria[fin:]
+        )
+    return categoria, consulta_sin_categoria
 
 
 _ANIO_EN_CONSULTA = re.compile(
@@ -59,11 +138,27 @@ def _preparar_consulta(request: ChatbotConsultaRequest) -> tuple[str, int | None
 
 
 def consultar_trabajos(request: ChatbotConsultaRequest) -> ChatbotConsultaResponse:
-    consulta, anio = _preparar_consulta(request)
+    request_consulta = request
+    if request.categoria is None:
+        categoria_mencionada, consulta_sin_categoria = (
+            _buscar_categoria_mencionada(
+                request.consulta,
+                listar_nombres_categorias_activas(),
+            )
+        )
+        if categoria_mencionada is not None:
+            request_consulta = request.model_copy(
+                update={
+                    "consulta": consulta_sin_categoria,
+                    "categoria": categoria_mencionada,
+                }
+            )
+
+    consulta, anio = _preparar_consulta(request_consulta)
     trabajos, total_resultados = buscar_trabajos_chatbot(
         consulta,
-        request.palabras_clave,
-        request.categoria,
+        request_consulta.palabras_clave,
+        request_consulta.categoria,
         anio,
         request.limite,
         request.pagina,
