@@ -1,8 +1,10 @@
 """Dependencias HTTP para autenticar y autorizar solicitudes."""
 
+import os
+import secrets
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import es_entorno_desarrollo
@@ -12,6 +14,28 @@ from app.services.usuarios_service import obtener_usuario_service
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def botpress_api_key_requerida(
+    api_key: Annotated[
+        str | None,
+        Header(alias="X-Botpress-API-Key"),
+    ] = None,
+) -> None:
+    clave_configurada = os.getenv("BOTPRESS_API_KEY")
+    if not clave_configurada or not clave_configurada.strip():
+        raise HTTPException(
+            status_code=503,
+            detail="La autenticación del chatbot no está configurada.",
+        )
+    if api_key is None or not secrets.compare_digest(
+        api_key.encode("utf-8"),
+        clave_configurada.encode("utf-8"),
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="La clave de servicio no es válida.",
+        )
 
 
 def usuario_actual(

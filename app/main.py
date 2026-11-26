@@ -6,6 +6,7 @@ from fastapi.openapi.utils import get_openapi
 
 from app.core.config import cargar_variables_entorno
 from app.api.routers.autenticacion import router as autenticacion_router
+from app.api.routers.chatbot import router as chatbot_router
 from app.api.routers.categorias import (
     admin_categorias_router,
     categorias_router,
@@ -33,6 +34,7 @@ app.add_middleware(
 app.include_router(categorias_router)
 app.include_router(admin_categorias_router)
 app.include_router(documentos_router)
+app.include_router(chatbot_router)
 app.include_router(autenticacion_router)
 app.include_router(usuarios_router)
 
