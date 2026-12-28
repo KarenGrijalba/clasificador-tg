@@ -243,19 +243,32 @@ def extraer_resumen(documento) -> str | None:
                 if _NUMERO_DE_PAGINA.fullmatch(texto_inline):
                     continue
             else:
-                siguiente_linea = ""
+                primeras_lineas = []
                 for linea_siguiente in lineas[indice + 1:]:
                     siguiente_normalizada = _normalizar_linea_resumen(linea_siguiente)
-                    if siguiente_normalizada:
-                        siguiente_linea = siguiente_normalizada
+                    if not siguiente_normalizada:
+                        continue
+                    if (
+                        _NUMERO_DE_PAGINA.fullmatch(siguiente_normalizada)
+                        or _LINEA_TABULAR_RESUMEN.fullmatch(siguiente_normalizada)
+                        or _ENCABEZADO_NUMERADO.match(siguiente_normalizada)
+                        or _ENCABEZADO_TABLA_CONTENIDO.fullmatch(
+                            siguiente_normalizada
+                        )
+                        or _ENTRADA_TABLA_CONTENIDO.fullmatch(
+                            siguiente_normalizada
+                        )
+                        or _FIN_RESUMEN.match(siguiente_normalizada)
+                    ):
+                        break
+                    primeras_lineas.append(siguiente_normalizada)
+                    if len(_normalizar_resumen("\n".join(primeras_lineas))) >= 30:
                         break
 
+                vista_previa = _normalizar_resumen("\n".join(primeras_lineas))
+
                 if (
-                    not siguiente_linea
-                    or len(siguiente_linea) < 30
-                    or _NUMERO_DE_PAGINA.fullmatch(siguiente_linea)
-                    or _LINEA_TABULAR_RESUMEN.fullmatch(siguiente_linea)
-                    or _ENCABEZADO_NUMERADO.match(siguiente_linea)
+                    len(vista_previa) < 30
                 ):
                     continue
 
